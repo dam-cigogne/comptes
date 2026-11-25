@@ -92,7 +92,8 @@ button{cursor:pointer}
 .small{font-size:13px}
 
 .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.ptbtn{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin:0 0 12px;padding:13px 16px;border-radius:18px;border:1.5px solid rgba(245,158,11,.5);background:rgba(245,158,11,.14);color:inherit;font:inherit;font-weight:700;font-size:15px;cursor:pointer}.ptbtn b{min-width:28px;text-align:center;padding:3px 9px;border-radius:99px;background:#f59e0b;color:#fff;font-size:14px}.ptbtn.ok{border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.12);font-weight:600;font-size:14px}.ptbtn:active{transform:scale(.98)}
+.ptbtn{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin:0 0 12px;padding:13px 16px;border-radius:18px;border:1.5px solid rgba(245,158,11,.5);background:rgba(245,158,11,.14);color:inherit;font:inherit;font-weight:700;font-size:15px;cursor:pointer}.ptbtn b{min-width:28px;text-align:center;padding:3px 9px;border-radius:99px;background:#f59e0b;color:#fff;font-size:14px}.cl-l{display:grid;grid-template-columns:1fr 110px 34px;gap:6px;margin:6px 0;align-items:center}.cl-l input{width:100%;min-width:0;padding:10px;border-radius:12px;border:1.5px solid var(--line);background:var(--card,transparent);color:inherit;font:inherit}.cl-l .cl-v{text-align:right}.cl-x{border:0;background:transparent;color:inherit;font-size:16px;cursor:pointer;opacity:.6}
+.ptbtn.clo{border-color:rgba(99,102,241,.5);background:rgba(99,102,241,.13)}.ptbtn.ok{border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.12);font-weight:600;font-size:14px}.ptbtn:active{transform:scale(.98)}
 .rvbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding:6px 14px;border-radius:99px;font-size:13.5px;font-weight:600;background:rgba(16,185,129,.16);color:var(--ink)}.rvbar b{font-size:16px;font-weight:800;color:#0b7a55}.rvbar.neg{background:rgba(220,38,38,.14)}.rvbar.neg b{color:#c0392b}
 .stick{position:sticky;top:0;z-index:30;padding:calc(env(safe-area-inset-top,0px) + 6px) 0 8px;margin-top:-14px;background:color-mix(in srgb,var(--bg) 93%,transparent);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4)}
 .top .app{font-family:var(--font-display);font-weight:700;font-size:20px}
@@ -962,7 +963,7 @@ function viewHome(){
     ${envDone.length ? `<div class="envdone"><div class="ea-t">Atteintes (${envDone.length})</div>${envDone.map(x => { const e = x.e, over = e.dep > e.bud; return `<button class="envd ${over ? "bad" : ""}" data-act="envmonth" data-i="${x.ei}"><span>${over ? "⚠️" : "✅"} ${esc(e.n)}</span><span class="num">${over ? "dépassé de " + eur(e.dep - e.bud) : eur(e.dep) + " / " + eur(e.bud)}</span></button>`; }).join("")}</div>` : ""}` : `<div class="empty">Aucune enveloppe. Ajoutez-en dans Réglages.</div>`;
   const kv = (l,v,neg) => `<div class="kv"><span>${l}</span><span class="num">${neg?"− ":"+ "}${eur(v)}</span></div>`;
   return topbar() + (FUN() ? funHome(c, soldeVal) : "") + `
-  ${(() => { const n = pointItems().length; return n ? `<button class="ptbtn" data-act="ptopen"><span>📋 À pointer sur ton compte</span><b>${n}</b></button>` : `<button class="ptbtn ok" data-act="ptopen"><span>✅ Tout est pointé</span></button>`; })()}
+  ${(() => { const n = pointItems().length; return n ? `<button class="ptbtn" data-act="ptopen"><span>📋 À pointer sur ton compte</span><b>${n}</b></button>` : `<button class="ptbtn ok" data-act="ptopen"><span>✅ Tout est pointé</span></button>`; })()}${cloBtn()}
   <div class="card hero">
     <div class="lbl">Reste à vivre après enveloppes</div>
     <div class="big num${FUN() && isNum(soldeVal) && c.d18 < 0 ? " hneg" : ""}"${FUN() && isNum(soldeVal) ? ` data-cnt="${c.d18}"` : ""}>${isNum(soldeVal) ? eur(c.d18) : "—"}</div>
@@ -985,7 +986,7 @@ function viewHome(){
     <div class="aside2"><div><span>Possible si tu dépenses tous tes budgets</span><b class="num ${c.d18<0?"neg":"pos"}">${eur(c.d18)}</b></div><div><span>Possible si tu ne dépenses plus rien</span><b class="num ${c.d16<0?"neg":"pos"}">${eur(c.d16)}</b></div></div>
     <div class="kv"><span>Déjà mis de côté ce mois</span><span class="num">${eur(c.epargne)}</span></div>
     <div class="small muted">Calculé avec le solde de votre compte, ce qui reste à recevoir et à payer. Les enveloppes déjà entamées comptent pour ce qui reste dedans.</div>
-    ${(() => { const cp = curPeriod(); if (V.m !== cp.m || V.y !== cp.y) return ""; const x = closeCtx(), cu = cutsOf()[ckey(cp.m,cp.y)];
+    ${(() => { const cp = curPeriod(), x = closeCtx(), cu = cutsOf()[ckey(cp.m,cp.y)]; if (!x.avail && (V.m !== cp.m || V.y !== cp.y)) return "";
       if (x.avail) return `<div class="btns" style="margin-top:10px"><button class="btn ghost sm" data-act="cl-open">Clôture fin de mois</button></div>`;
       return cu ? `<div class="small muted" style="margin-top:10px">✓ Mois précédent clôturé le ${frDate(cu)}. Le bouton « Clôture fin de mois » revient dans quelques jours, pour clôturer ${MOIS[cp.m].toLowerCase()}.</div>${S.lastClose ? `<div class="btns"><button class="btn ghost sm" data-act="cl-undo">Annuler la clôture</button></div>` : ""}` : ""; })()}</div>` : ""}
   ${forecastHtml(c)}
@@ -1024,6 +1025,7 @@ function fixRowHtml(kind,r,pm){
     <div class="s">${r.jour ? "le " + r.jour + " · " : ""}<span class="chip ${chip}">${st.t}</span></div></button>
     <div class="amt num">${eur(st.amt)}</div></div>`;
 }
+function cloBtn(){ const x = closeCtx(); return x.avail ? `<button class="ptbtn clo" data-act="cl-open"><span>🔒 Clôturer ${MOIS[x.cp.m].toLowerCase()} et passer à ${MOIS[x.np.m].toLowerCase()}</span></button>` : ""; }
 function viewMonth(){
   const c = calc(V.m,V.y);
   const byDay = rows => rows.map((r,i) => [r,i]).sort((a,b) => ((N(a[0].jour) || 99) - (N(b[0].jour) || 99)) || a[1] - b[1]).map(x => x[0]);   // dans l'ordre où ça passe (sans jour : à la fin)
@@ -1057,7 +1059,7 @@ function viewMonth(){
   const opsCard = `  <div class="card" id="m-ops"><div class="top"><h2>Opérations du mois</h2><button class="btn ghost sm" data-act="jsearch">🔍 Rechercher</button></div><div class="rows">${jHtml}</div></div>`;
   const mvv = V.mv || lsGet("mc-mview") || "all";
   const mvBar = `<div class="spanall" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:2px 0 10px"><div class="seg rail">${[["all","Tout"],["fix","Fixes"],["ops","Opérations"]].map(([k,l]) => `<button class="${mvv === k ? "on" : ""}" data-act="mview" data-v="${k}">${l}</button>`).join("")}</div><div class="seg"><button class="${V.hidePast ? "on" : ""}" data-act="hidepast">Masquer les pointés</button></div></div>`;
-  return topbar() + `
+  return topbar() + cloBtn() + `
   <div class="card"><div class="top"><h2>Bilan du mois</h2><button class="btn ghost sm" data-act="exopen">Exporter</button></div>
     <div class="tiles"><div class="tile"><span>Revenus</span><b class="num pos">${eur(c.revenus)}</b></div><div class="tile"><span>Dépenses</span><b class="num">${eur(c.depenses)}</b></div><div class="tile"><span>Résultat</span><b class="num ${c.resultat<0?"neg":"pos"}">${eur(c.resultat)}</b></div></div>
     ${kv("Épargne du mois",c.epargne)}
@@ -2115,8 +2117,11 @@ function sheetClose(){ const x = closeCtx(), cp = x.cp, np = x.np;
     <label class="f">Paie / revenu déjà reçu non listé ci-dessous (€)<input id="cl-man" inputmode="decimal" placeholder="Ex. 2300 : ta paie, déjà dans le solde"></label>
     ${x.lines.length ? `<div class="small" style="margin-top:6px"><b>Revenus de ${MOIS[np.m].toLowerCase()} déjà reçus</b> : coche et mets le montant réellement reçu (déjà dans le solde ci-dessus). S'il diffère du prévu, le montant de ${MOIS[np.m].toLowerCase()} est mis à jour :</div>${x.lines.map(o => `<div class="chkl2" style="margin:4px 0"><input type="checkbox" class="cl-rev" data-i="${o.i}" ${(fixDate(o.r.jour,np.m,np.y) - new Date()) < 7*864e5 ? "checked" : ""}><span style="flex:1">${esc(o.r.n)} <span class="muted small">(prévu ${eur(o.r.montant)})</span></span><input class="cl-ra" data-i="${o.i}" inputmode="decimal" value="${String(o.r.montant).replace(".",",")}" style="width:96px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:8px;font-size:16px;text-align:right"></div>`).join("")}` : ""}
     <div id="cl-sum"></div>
-    <label class="f">Montant à mettre de côté (€)<input id="cl-amt" inputmode="decimal"></label>
-    <div class="small muted">Proposé = ce qu'il reste une fois tout ce qui doit encore partir du compte réservé. Il est ajouté tout de suite au Livret A en deux lignes : l'épargne prévue (enveloppe), puis le surplus. Le solde du compte est diminué d'autant : pense à faire le virement réel vers ton Livret A.</div>
+    <div class="small" style="margin-top:8px"><b>À mettre de côté sur le Livret A</b> : tu peux le découper en plusieurs virements (ex. « Prime » et « Épargne ${MOIS[cp.m].toLowerCase()} »).</div>
+    <div id="cl-lines"><div class="cl-l"><input class="cl-lib" value="Épargne ${MOIS[cp.m].toLowerCase()}" aria-label="Libellé"><input id="cl-amt" class="cl-v" inputmode="decimal" aria-label="Montant"><span class="cl-x"></span></div></div>
+    <div class="btns" style="margin-top:6px"><button class="btn ghost sm" data-act="cl-add">+ Ajouter un virement</button></div>
+    <div class="kv tot" style="margin-top:6px"><span>Total mis de côté</span><b class="num" id="cl-tot">0,00 €</b></div>
+    <div class="small muted">Proposé = ce qu'il reste une fois tout ce qui doit encore partir du compte réservé, moins les autres virements que tu ajoutes. Chaque virement devient une ligne sur le Livret A avec son nom (la 1re ligne couvre d'abord l'épargne prévue de l'enveloppe). Le solde du compte est diminué du total : pense à faire les virements réels vers ton Livret A.</div>
     <div class="btns"><button class="btn" data-act="cl-go" style="flex:1">Clôturer et passer à ${MOIS[np.m].toLowerCase()}</button><button class="btn ghost" data-act="sheetclose">Annuler</button></div></div>`);
   ev_amt_auto = true; clUpdate(true); }
 function clRead(){ const sv = parseNum($("#cl-solde").value); const ch = [...document.querySelectorAll("#clsheet .cl-rev")].filter(e => e.checked).map(e => { const v = parseNum(document.querySelector('#clsheet .cl-ra[data-i="' + e.dataset.i + '"]').value); return {i:+e.dataset.i, a: v === null ? 0 : v}; }); const mv = parseNum($("#cl-man").value); return {solde: sv === null ? 0 : sv, ch, man: mv === null ? 0 : mv}; }
@@ -2132,17 +2137,21 @@ function clUpdate(init){ const r = clRead(), o = closeSim(r.solde, r.ch, r.man),
     <div class="kv"><span>Épargne prévue (enveloppe ${esc(S.epargne.envA || "—")})</span><span class="num">${f(o.plan)}</span></div>
     <div class="kv"><span>Surplus par rapport au prévu</span><span class="num ${o.surplus<0?"neg":"pos"}">${f(o.surplus)}</span></div></div>
     ${o.reste < 0 ? `<div class="small neg">Attention : le compte ne couvrira pas tout ce qui reste à passer (${f(-o.reste)} manquants). Rien n'est mis de côté.</div>` : ""}`;
-  if (init || ev_amt_auto){ $("#cl-amt").value = String(Math.max(0, Math.round(o.reste*100)/100)).replace(".",","); } }
+  const oth = clLines().slice(1).reduce((a, l) => a + l.v, 0);
+  if (init || ev_amt_auto){ $("#cl-amt").value = String(Math.max(0, Math.round((o.reste - oth)*100)/100)).replace(".",","); }
+  const tt = clLines().reduce((a, l) => a + l.v, 0), te = $("#cl-tot"); if (te){ te.textContent = eur(tt); te.className = "num" + (tt > o.reste + 0.005 ? " neg" : ""); } }
+function clLines(){ return [...document.querySelectorAll("#cl-lines .cl-l")].map(d => { const v = parseNum(d.querySelector(".cl-v").value); return {lib: d.querySelector(".cl-lib").value.trim(), v: v === null || v < 0 ? 0 : Math.round(v*100)/100}; }); }
 let ev_amt_auto = true;
 function closeMonth(){ const r = clRead(), o = closeSim(r.solde, r.ch, r.man), cp = o.cp, np = o.np, today = closeCtx().cut;
-  let amt = parseNum($("#cl-amt").value); if (amt === null || amt < 0) amt = 0;
+  const LL = clLines(), amt0 = LL[0].v, amt = Math.round(LL.reduce((a, l) => a + l.v, 0)*100)/100;
   S.lastClose = {at:Date.now(), key:ckey(np.m,np.y), journal:JSON.stringify(S.journal), fixRev:JSON.stringify(S.fixRev), solde:S.settings.solde, m:V.m, y:V.y};
   S.cuts = S.cuts || {}; S.cuts[ckey(np.m,np.y)] = today;
   let moved = 0;
-  const dt = isoAdd(today,-1), pl = Math.min(amt, o.plan), su = Math.round((amt - pl)*100)/100, A = S.epargne.envA;
+  const dt = isoAdd(today,-1), pl = Math.min(amt0, o.plan), su = Math.round((amt0 - pl)*100)/100, A = S.epargne.envA, L0 = LL[0].lib || ("Mise de côté " + MOIS[cp.m].toLowerCase());
   const mk = (type,cat,lib,mt) => S.journal.push({id:uid(), date:dt, type, cat, lib, montant:mt, pointe:"x", note:"", remb:"", upd:Date.now()});
-  if (pl > 0 && A) mk("Dépense", A, "Mise de côté " + MOIS[cp.m].toLowerCase(), pl);
-  const rest = (A && pl > 0) ? su : amt; if (rest > 0) mk("Versement sur Livret A", "", "Surplus " + MOIS[cp.m].toLowerCase(), rest);
+  if (pl > 0 && A) mk("Dépense", A, L0, pl);
+  const rest = (A && pl > 0) ? su : amt0; if (rest > 0) mk("Versement sur Livret A", "", (A && pl > 0) ? L0 + " (surplus)" : L0, rest);
+  for (const l of LL.slice(1)) if (l.v > 0) mk("Versement sur Livret A", "", l.lib || "Virement Livret A", l.v);
   for (const o of r.ch){ const f = S.fixRev[o.i]; if (Math.abs(o.a - N(f.montant)) < 0.005) f.m[np.m] = "x"; else { f.m[np.m] = o.a; f.got = f.got || {}; f.got[np.y*12+np.m] = true; } }
   S.settings.solde = Math.round((r.solde - amt)*100)/100;
   V.m = np.m; V.y = np.y; persist(); closeSheet(); render(); toast("Mois clôturé · " + MOIS[np.m] + " commence" + (moved ? " · " + moved + " opération(s) reportée(s)" : "")); }
@@ -2291,6 +2300,8 @@ document.addEventListener("click", ev => { if (FUN()){ const c = ev.target.close
     case "adj-go": adjGo(); break;
     case "cl-open": sheetClose(); break;
     case "cl-go": closeMonth(); break;
+    case "cl-add": { const d = document.createElement("div"); d.className = "cl-l"; d.innerHTML = '<input class="cl-lib" placeholder="Ex. Prime" aria-label="Libellé"><input class="cl-v" inputmode="decimal" placeholder="0,00" aria-label="Montant"><button class="cl-x" data-act="cl-del" aria-label="Supprimer ce virement">✕</button>'; $("#cl-lines").appendChild(d); d.querySelector(".cl-lib").focus(); break; }
+    case "cl-del": { const d = b.closest(".cl-l"); if (d) d.remove(); clUpdate(); break; }
     case "cl-undo": undoClose(); break;
     case "hy": V.hy = +b.dataset.v; render(); break;
     case "yr-save": { const cy = curPeriod().y; saveFile("mes-comptes-sauvegarde.json", JSON.stringify(S,null,1), "application/json").then(ok => { if (ok){ S.lastBackup = Date.now(); yearReset(cy); } }); break; }
@@ -2839,6 +2850,10 @@ document.addEventListener("change", ev => { if (ev.target.id === "sch-a" || ev.t
 applyTheme();
 /* ===== Historique des mises à jour ===== */
 const CHANGELOG = [
+ {v:"4.26", d:"Novembre 2026", t:"Clôture toujours accessible", i:[
+  "Clôture : ce que tu mets de côté peut être découpé en plusieurs virements vers le Livret A, chacun avec son nom (ex. « Prime » et « Épargne novembre »). Le montant proposé s'ajuste tout seul.",
+  "Quand la clôture du mois est possible, un bouton « Clôturer … et passer à … » apparaît en haut de l'Accueil et en haut de l'onglet Mois, quel que soit le mois affiché.",
+ ]},
  {v:"4.25", d:"Novembre 2026", t:"À pointer quand tu veux", i:[
   "Un bouton « À pointer sur ton compte » en haut de l'Accueil ouvre à tout moment la liste de tout ce qui est passé et qu'il reste à pointer, avec le nombre. Tu la compares à ton appli bancaire et tu pointes d'un coup, sans attendre le rappel du matin.",
  ]},
