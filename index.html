@@ -592,6 +592,15 @@ function periodOf(iso){ const P = payday(); let y = +iso.slice(0,4), m = +iso.sl
   if (c[ckey(m,y)] && iso < c[ckey(m,y)]) return prevMY(m,y);
   return {m,y}; }
 const curPeriod = () => periodOf(todayIso());
+/* Fixe lié à une poche du Livret A : pointer le fixe = versement dans la poche */
+function fixPt(k, r, mi, y, on){ const c = r.m[mi], key = y*12+mi, st = fixState(r, mi, y), amt = st.amt;
+  if (on){ if (isNum(c)){ r.got = r.got || {}; r.got[key] = true; } else r.m[mi] = "x"; }
+  else { if (r.got && r.got[key]) delete r.got[key]; else r.m[mi] = ""; }
+  if (k !== "ch" || !r.poche) return;
+  const fx = r.id + ":" + key, M = S.epargne.manuel, ex = M.find(m => m.fx === fx && !m.del);
+  if (on && !ex && amt > 0){ const dp = r.jour ? fixDate(r.jour, mi, y) : new Date(); const iso = dp.getFullYear() + "-" + pad(dp.getMonth()+1) + "-" + pad(dp.getDate());
+    M.push({id:uid(), date: iso > todayIso() ? todayIso() : iso, lib: r.n + " (fixe " + MOIS[mi].toLowerCase() + ")", pq:"Versement épargne", poche:r.poche, montant:Math.round(amt*100)/100, fx}); toast("+ " + eur(amt) + " dans la poche « " + r.poche + " »"); }
+  if (!on && ex){ M.splice(M.indexOf(ex), 1); toast("Retiré de la poche « " + r.poche + " »"); } }
 function fixDate(jour,m,y){ const P = payday(); let mm = m, yy = y; if (P > 1 && jour >= P){ mm = m - 1; if (mm < 0){ mm = 11; yy--; } } return new Date(yy, mm, Math.min(jour, new Date(yy,mm+1,0).getDate())); }
 const REMB_NOTE = "↩ Remboursement d'avance";
 const isRembRev = j => j.type === "Revenu" && (j.av || String(j.note || "").indexOf(REMB_NOTE) === 0);
@@ -616,7 +625,7 @@ function fixState(r,m,y){
   const c = r.m[m]; const nj = new Date(y,m+1,0).getDate(); const today = new Date(); today.setHours(0,0,0,0);
   const dp = r.jour ? fixDate(r.jour,m,y) : null;
   if (c === "x") return {k:"ok", t:"pointé", amt:N(r.montant)};
-  if (isNum(c) && r.got && r.got[y*12+m]) return {k:"ok", t:"reçu (montant réel)", amt:c};
+  if (isNum(c) && r.got && r.got[y*12+m]) return {k:"ok", t:S.fixRev.includes(r) ? "reçu (montant réel)" : "pointé (montant saisi)", amt:c};
   if (isNum(c)) return dp && dp > today ? {k:"wait", t:"à venir (montant saisi)", amt:c} : {k:"ok", t:"pointé (montant saisi)", amt:c};
   if (!dp) return {k:"wait", t:"à venir", amt:N(r.montant)};
   return dp < today ? {k:"late", t:"à pointer", amt:N(r.montant)} : {k:"wait", t:"à venir", amt:N(r.montant)};
@@ -1016,7 +1025,7 @@ function viewHome(){
 
 function fixRowHtml(kind,r,pm){
   const st = pm ? fixState(r,pm.m,pm.y) : fixState(r,V.m,V.y);
-  if (pm) return `<div class="row"><button class="chk" data-act="fixtoggle" data-k="${kind}" data-id="${r.id}" data-pm="${pm.m}" aria-label="Pointer ${esc(r.n)}">${ICON.check}</button>
+  if (pm) return `<div class="row"><button class="chk" data-act="fixtoggle" data-k="${kind}" data-id="${r.id}" data-pm="${pm.m}" data-py="${pm.y}" aria-label="Pointer ${esc(r.n)}">${ICON.check}</button>
     <div class="rowbtn"><div class="t">${esc(r.n)} <span class="muted small">(${MOIS[pm.m].toLowerCase()})</span></div><div class="s">${r.jour ? "le " + r.jour + " · " : ""}<span class="chip ${st.k === "late" ? "bad" : "warn"}">${st.t}</span></div></div>
     <div class="amt num">${eur(st.amt)}</div></div>`; const on = st.k === "ok";
   const chip = st.k === "late" ? "bad" : (st.k === "wait" ? "warn" : "");
@@ -2175,6 +2184,7 @@ function sheetFix(k,id){
     <label class="f">${k === "rev" ? "Type" : "Famille"}<input id="x-t" value="${esc(r.t)}" placeholder="${k === "rev" ? "Salaire, Allocations…" : "Emprunts, Assurances, Abonnements…"}"></label>
     <div class="grid2"><label class="f">Montant habituel (€)<input id="x-m" inputmode="decimal" value="${r.montant === "" ? "" : String(r.montant).replace(".",",")}"></label>
     <label class="f">Jour du mois<input id="x-j" inputmode="numeric" value="${r.jour || ""}"></label></div>
+    ${k === "ch" && S.epargne.poches.some(p => p.n) ? `<label class="f">Ce fixe part dans une poche du Livret A ?<select id="x-p"><option value="">Non</option>${S.epargne.poches.filter(p => p.n).map(p => `<option value="${esc(p.n)}" ${r.poche === p.n ? "selected" : ""}>Oui : poche « ${esc(p.n)} »</option>`).join("")}</select></label><div class="small muted">Si oui, quand tu pointes ce fixe, son montant est ajouté tout seul à la poche (et au Livret A). Dé-pointer le retire.</div>` : ""}
     <div class="btns"><button class="btn" data-act="fx-save" data-k="${k}" data-id="${id||""}" style="flex:1">Enregistrer</button>
     ${id ? `<button class="btn danger" data-act="fx-del" data-k="${k}" data-id="${id}">Supprimer</button>` : ""}<button class="btn ghost" data-act="sheetclose">Fermer</button></div>`);
 }
@@ -2311,7 +2321,7 @@ document.addEventListener("click", ev => { if (FUN()){ const c = ev.target.close
     case "pt-open": sheetPoint(); break;
     case "remind-toggle": lsSet("mc-remind", lsGet("mc-remind") === "off" ? "on" : "off"); render(); break;
     case "ptopen": sheetPoint(); break;
-    case "pt-tog": { if (b.dataset.kk === "fix"){ const r = findFix(b.dataset.k, b.dataset.id), mi = +b.dataset.pm; r.m[mi] = "x"; } else { const j = S.journal.find(x => x.id === b.dataset.id); if (j){ j.pointe = "x"; j.upd = Date.now(); } }
+    case "pt-tog": { if (b.dataset.kk === "fix"){ const r = findFix(b.dataset.k, b.dataset.id), mi = +b.dataset.pm, y = b.dataset.py ? +b.dataset.py : (mi > V.m ? V.y - 1 : V.y); fixPt(b.dataset.k, r, mi, y, true); } else { const j = S.journal.find(x => x.id === b.dataset.id); if (j){ j.pointe = "x"; j.upd = Date.now(); } }
       persist(); render(); sheetPoint(); break; }
     case "multi-ok": lsSet("mc-multi","1"); closeSheet(); break;
     case "multi-open": sheetMulti(); break;
@@ -2327,7 +2337,7 @@ document.addEventListener("click", ev => { if (FUN()){ const c = ev.target.close
     case "svtab": V.sav = b.dataset.v; lsSet("mc-sav", V.sav); render(); window.scrollTo(0, 0); break;
     case "mview": V.mv = b.dataset.v; lsSet("mc-mview", V.mv); render(); break;
     case "hidepast": V.hidePast = !V.hidePast; render(); break;
-    case "fixtoggle": { const r = findFix(k,id), mi = b.dataset.pm !== undefined ? +b.dataset.pm : V.m; r.m[mi] = r.m[mi] === "x" ? "" : "x"; persist(); render(); break; }
+    case "fixtoggle": { const r = findFix(k,id), hp = b.dataset.pm !== undefined, mi = hp ? +b.dataset.pm : V.m, y = hp && b.dataset.py ? +b.dataset.py : V.y; fixPt(k, r, mi, y, !(r.m[mi] === "x" || (r.got && r.got[y*12+mi]))); persist(); render(); break; }
     case "fixmonth": V.fmdel = null; sheetMonth(k,id); break;
     case "sm-delask": V.fmdel = id; sheetMonth(k,id); break;
     case "sm-del": { const arr = k === "rev" ? S.fixRev : S.fixCh; const ix = arr.findIndex(r => r.id === id); if (ix >= 0) arr.splice(ix,1); V.fmdel = null; persist(); closeSheet(); render(); toast("Ligne supprimée"); break; }
@@ -2357,8 +2367,12 @@ document.addEventListener("click", ev => { if (FUN()){ const c = ev.target.close
     case "fixedit": sheetFix(k,id); break;
     case "fx-save": {
       const n = $("#x-n").value.trim(); if (!n) return toast("Donnez un libellé");
-      const mt = parseNum($("#x-m").value) || 0; const j = parseInt($("#x-j").value,10); const o = {n, t:$("#x-t").value.trim(), montant:mt, jour:(j>=1&&j<=31) ? j : null};
-      if (id) Object.assign(findFix(k,id),o); else (k === "rev" ? S.fixRev : S.fixCh).push(Object.assign({id:uid(), m:Array(12).fill("")},o));
+      const mt = parseNum($("#x-m").value) || 0; const j = parseInt($("#x-j").value,10); const o = {n, t:$("#x-t").value.trim(), montant:mt, jour:(j>=1&&j<=31) ? j : null}; if ($("#x-p")) o.poche = $("#x-p").value;
+      if (id){ const r0 = findFix(k,id), old = N(r0.montant);
+        if (Math.abs(old - mt) > 0.004 && old > 0){ const cp = curPeriod(); let fz = 0; r0.got = r0.got || {};
+          for (let mi = 0; mi < cp.m; mi++) if (r0.m[mi] === "x"){ r0.m[mi] = old; r0.got[cp.y*12+mi] = true; fz++; }
+          if (fz) toast("Nouveau montant à partir de " + MOIS[cp.m].toLowerCase() + " : les mois d'avant gardent " + eur(old)); }
+        Object.assign(r0,o); } else (k === "rev" ? S.fixRev : S.fixCh).push(Object.assign({id:uid(), m:Array(12).fill("")},o));
       persist(); closeSheet(); render(); break; }
     case "fx-del": { const arr = k === "rev" ? S.fixRev : S.fixCh; arr.splice(arr.findIndex(r => r.id === id),1); persist(); closeSheet(); render(); break; }
     case "sset": V.sset = b.dataset.v; render(); window.scrollTo(0,0); break;
@@ -2850,6 +2864,11 @@ document.addEventListener("change", ev => { if (ev.target.id === "sch-a" || ev.t
 applyTheme();
 /* ===== Historique des mises à jour ===== */
 const CHANGELOG = [
+ {v:"4.27", d:"Décembre 2026", t:"Fixes envoyés dans une poche", i:[
+  "Une charge fixe peut être liée à une poche du Livret A (Fixes › toucher la ligne › « Ce fixe part dans une poche du Livret A ? »). Quand tu la pointes, son montant est ajouté tout seul à la poche ; la dé-pointer le retire.",
+  "Changer le montant habituel d'un fixe (ex. ta paie qui augmente) ne modifie plus les mois passés déjà pointés : ils gardent l'ancien montant, le nouveau vaut à partir du mois en cours.",
+  "Pointer un fixe dont tu avais saisi le montant du mois garde ce montant (avant, il revenait au montant habituel).",
+ ]},
  {v:"4.26", d:"Novembre 2026", t:"Clôture toujours accessible", i:[
   "Clôture : ce que tu mets de côté peut être découpé en plusieurs virements vers le Livret A, chacun avec son nom (ex. « Prime » et « Épargne novembre »). Le montant proposé s'ajuste tout seul.",
   "Quand la clôture du mois est possible, un bouton « Clôturer … et passer à … » apparaît en haut de l'Accueil et en haut de l'onglet Mois, quel que soit le mois affiché.",
@@ -3072,7 +3091,7 @@ function updateNotice(hadData){ const v = CHANGELOG[0].v;
 /* ===== Rappel « à pointer » à l'ouverture ===== */
 function pointItems(){ const cp = curPeriod(), pv = prevMY(cp.m,cp.y), t = todayIso(), out = [];
   const addFix = (kind,rows,mm,yy,carried) => { for (const r of rows){ if (!(N(r.montant) > 0 || isNum(r.m[mm]))) continue; const st = fixState(r,mm,yy); if (st.k !== "late") continue;
-    out.push({k:"fix", kind, id:r.id, mi:mm, lib:r.n + (carried ? " (" + MOIS[mm].toLowerCase() + ")" : ""), sub:"le " + r.jour, amt:st.amt, sign:kind === "rev" ? 1 : -1}); } };
+    out.push({k:"fix", kind, id:r.id, mi:mm, yy, lib:r.n + (carried ? " (" + MOIS[mm].toLowerCase() + ")" : ""), sub:"le " + r.jour, amt:st.amt, sign:kind === "rev" ? 1 : -1}); } };
   addFix("rev",S.fixRev,cp.m,cp.y,false); addFix("ch",S.fixCh,cp.m,cp.y,false);
   if (cutsOf()[ckey(cp.m,cp.y)]){ addFix("rev",S.fixRev,pv.m,pv.y,true); addFix("ch",S.fixCh,pv.m,pv.y,true); }
   const per = [cp].concat(cutsOf()[ckey(cp.m,cp.y)] ? [pv] : []);
@@ -3083,7 +3102,7 @@ function pointItems(){ const cp = curPeriod(), pv = prevMY(cp.m,cp.y), t = today
 function sheetPoint(){ const L = pointItems();
   openSheet(`<h2>À pointer${L.length ? " (" + L.length + ")" : ""}</h2>
     <div class="small muted">Touche le rond quand l'opération est passée sur ton compte.</div>
-    <div class="rows">${L.length ? L.map(o => `<div class="row"><button class="chk" data-act="pt-tog" data-kk="${o.k}" data-k="${o.kind || ""}" data-id="${o.id}" data-pm="${o.mi === undefined ? "" : o.mi}" aria-label="Pointer">${ICON.check}</button>
+    <div class="rows">${L.length ? L.map(o => `<div class="row"><button class="chk" data-act="pt-tog" data-kk="${o.k}" data-k="${o.kind || ""}" data-id="${o.id}" data-pm="${o.mi === undefined ? "" : o.mi}" data-py="${o.yy || ""}" aria-label="Pointer">${ICON.check}</button>
       <div class="rowbtn"><div class="t">${esc(o.lib)}</div><div class="s">${esc(o.sub)}</div></div><div class="amt num ${o.sign>0?"pos":""}">${o.sign>0?"+":"−"} ${eur(o.amt)}</div></div>`).join("") : `<div class="empty">Tout est pointé. Bravo !</div>`}</div>
     <div class="btns"><button class="btn" data-act="sheetclose" style="flex:1">Fermer</button></div>`); }
 function remindOpen(){ if (lsGet("mc-remind") === "off" || V.wiz || !$("#sheetbg").hidden) return false; const t = todayIso(); if (lsGet("mc-remind-day") === t) return false;
