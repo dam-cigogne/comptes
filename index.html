@@ -3114,7 +3114,7 @@ function updateNotice(hadData){ const v = CHANGELOG[0].v;
   lsSet("mc-seen-ver", v); }
 /* ===== Rappel « à pointer » à l'ouverture ===== */
 function pointItems(){ const cp = curPeriod(), pv = prevMY(cp.m,cp.y), t = todayIso(), out = [];
-  const addFix = (kind,rows,mm,yy,carried) => { for (const r of rows){ if (!(N(r.montant) > 0 || isNum(r.m[mm]))) continue; const st = fixState(r,mm,yy), sv = isNum(r.m[mm]) && !(r.got && r.got[yy*12+mm]) && r.jour && fixDate(r.jour,mm,yy) <= new Date(); if (st.k !== "late" && !sv) continue;
+  const addFix = (kind,rows,mm,yy,carried) => { for (const r of rows){ if (!(N(r.montant) > 0 || isNum(r.m[mm]))) continue; const st = fixState(r,mm,yy), sv = !carried && isNum(r.m[mm]) && !(r.got && r.got[yy*12+mm]) && r.jour && fixDate(r.jour,mm,yy) <= new Date(); if (st.k !== "late" && !sv) continue;
     out.push({k:"fix", kind, id:r.id, mi:mm, yy, lib:r.n + (carried ? " (" + MOIS[mm].toLowerCase() + ")" : ""), sub:"le " + r.jour + (sv ? " · montant saisi, à vérifier" : ""), amt:st.amt, sign:kind === "rev" ? 1 : -1}); } };
   addFix("rev",S.fixRev,cp.m,cp.y,false); addFix("ch",S.fixCh,cp.m,cp.y,false);
   if (cutsOf()[ckey(cp.m,cp.y)]){ addFix("rev",S.fixRev,pv.m,pv.y,true); addFix("ch",S.fixCh,pv.m,pv.y,true); }
