@@ -244,7 +244,8 @@ body.wiz nav.tabs{display:none}
 body.wiz{padding-bottom:30px}
 .pthead{display:flex;align-items:center;justify-content:space-between;gap:8px}.pthead h2{margin:0}.ptcapbtn{cursor:pointer;white-space:nowrap}
 #sheet.ptfull{max-height:97%;height:97%;overflow:hidden}#sheet.ptfull #ptlist{flex:1;min-height:0;overflow:auto}
-@media (orientation:landscape){#sheet.ptfull{max-width:100%!important;height:96%;max-height:96%;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;column-gap:14px;row-gap:8px;padding-left:calc(14px + env(safe-area-inset-left,0px));padding-right:calc(14px + env(safe-area-inset-right,0px))}#sheet.ptfull #ptcap{grid-column:1;grid-row:1 / 5;height:auto;flex:none}#sheet.ptfull .pthead,#sheet.ptfull .ptzoom,#sheet.ptfull #ptlist,#sheet.ptfull .btns{grid-column:2}#sheet.ptfull .pthead{grid-row:1}#sheet.ptfull .ptzoom{grid-row:2}#sheet.ptfull #ptlist{grid-row:3}#sheet.ptfull .btns{grid-row:4}}
+@media (orientation:landscape){#sheet.ptfull{max-width:100%!important;height:96%;max-height:96%;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto;column-gap:14px;row-gap:8px;padding-left:calc(14px + env(safe-area-inset-left,0px));padding-right:calc(14px + env(safe-area-inset-right,0px))}#sheet.ptfull #ptcap{grid-column:1;grid-row:1 / 6;height:auto;flex:none}#sheet.ptfull .pthead,#sheet.ptfull .ptzoom,#sheet.ptfull .ptocr,#sheet.ptfull #ptlist,#sheet.ptfull .btns{grid-column:2}#sheet.ptfull .pthead{grid-row:1}#sheet.ptfull .ptzoom{grid-row:2}#sheet.ptfull h2{font-size:17px!important}#sheet.ptfull .btn{padding:6px 12px!important;font-size:13px!important;min-height:0!important}#sheet.ptfull .ptzoom .btn{width:34px;height:34px;padding:0!important}#sheet.ptfull #ptlist .row{padding-top:4px!important;padding-bottom:4px!important;min-height:0!important}#sheet.ptfull #ptlist .t{font-size:13.5px!important}#sheet.ptfull #ptlist .s{font-size:11.5px!important}#sheet.ptfull #ptlist .amt{font-size:14px!important}#sheet.ptfull #ptlist .chk{transform:scale(.8)}#sheet.ptfull .ptzoom .small{font-size:11px}#sheet.ptfull .ptocr{padding:5px 10px;font-size:13px}#sheet.ptfull .ptocr .btn{font-size:12px!important}#sheet.ptfull .ptocr{grid-row:3}#sheet.ptfull #ptlist{grid-row:4}#sheet.ptfull .btns{grid-row:5}}
+.ptocr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:12px;background:rgba(16,185,129,.12)}.chip.ok{background:rgba(16,185,129,.18);color:#0b7a55}
 .ptzoom{display:flex;align-items:center;gap:6px}.ptzoom span{flex:1;text-align:center}
 #ptcap{height:44%;flex:0 0 44%;overflow:auto;border-radius:14px;border:1.5px solid var(--line);background:#000;-webkit-overflow-scrolling:touch}#ptcap img{display:block;max-width:none;height:auto}
 #sheetbg{position:fixed;inset:0;height:100dvh;max-height:100%;background:rgba(0,0,0,.45);z-index:40;display:flex;align-items:flex-end;justify-content:center}
@@ -2349,8 +2350,9 @@ document.addEventListener("click", ev => { if (FUN()){ const c = ev.target.close
     case "sm-save": { const r = findFix(k,id); const v = parseNum($("#m-val").value); r.m[V.m] = $("#m-val").value.trim() === "" ? "" : (v === null ? "" : v); persist(); closeSheet(); render(); break; }
     case "sm-reset": { findFix(k,id).m[V.m] = ""; persist(); closeSheet(); render(); break; }
     case "sheetclose": closeSheet(true); break;
-    case "ptz": PTZ = Math.max(100, Math.min(300, PTZ + 50 * +b.dataset.v)); sheetPoint(); break;
-    case "ptcapx": PTCAP.forEach(u => { try { URL.revokeObjectURL(u); } catch(e){} }); PTCAP = []; PTZ = 100; sheetPoint(); break;
+    case "ptz": PTZ = Math.max(40, Math.min(300, PTZ + (PTZ < 100 || (PTZ === 100 && +b.dataset.v < 0) ? 20 : 50) * +b.dataset.v)); sheetPoint(); break;
+    case "ptsolde": if (PTOCR && PTOCR.solde !== null){ S.settings.solde = PTOCR.solde; persist(); render(); sheetPoint(); toast("Solde mis à jour : " + eur(PTOCR.solde)); } break;
+    case "ptcapx": PTOCR = null; PTCAP.forEach(u => { try { URL.revokeObjectURL(u); } catch(e){} }); PTCAP = []; PTZ = 100; sheetPoint(); break;
     case "jtoggle": { const j = S.journal.find(x => x.id === id); j.pointe = j.pointe === "x" ? "" : "x"; j.upd = Date.now(); persist(); render(); break; }
     case "jsearch": sheetSearch(); break;
     case "sq-edit": closeSheet(); V.editId = id; V.draft = null; V.tab = "add"; render(); break;
@@ -2867,7 +2869,7 @@ try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () =
 applyStyle();
 setInterval(() => { if (lsGet("mc-theme") === "sched") applyTheme(); }, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && lsGet("mc-theme") === "sched") applyTheme(); });
-document.addEventListener("change", ev => { if (ev.target.id !== "ptcapin" || !ev.target.files.length) return; PTCAP.forEach(u => { try { URL.revokeObjectURL(u); } catch(e){} }); PTCAP = [...ev.target.files].slice(0, 6).map(f => URL.createObjectURL(f)); PTZ = 100; sheetPoint(); const c = $("#ptcap"); if (c) c.scrollTop = 0; });
+document.addEventListener("change", ev => { if (ev.target.id !== "ptcapin" || !ev.target.files.length) return; PTCAP.forEach(u => { try { URL.revokeObjectURL(u); } catch(e){} }); PTCAP = [...ev.target.files].slice(0, 6).map(f => URL.createObjectURL(f)); PTZ = 100; sheetPoint(); const c = $("#ptcap"); if (c) c.scrollTop = 0; ptOcr(); });
 /* Liste « À pointer » gardée ouverte pendant les allers-retours avec l'appli bancaire (30 min) */
 function ptResume(){ const t = +lsGet("mc-ptopen") || 0; if (!t || Date.now() - t > 30*60*1000 || !S || V.wiz || !$("#sheetbg").hidden) return false; sheetPoint(); return true; }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(() => { try { ptResume(); } catch(e){} }, 350); });
@@ -2875,6 +2877,12 @@ document.addEventListener("change", ev => { if (ev.target.id === "sch-a" || ev.t
 applyTheme();
 /* ===== Historique des mises à jour ===== */
 const CHANGELOG = [
+ {v:"4.29", d:"Décembre 2026", t:"La capture de ta banque est lue", i:[
+  "Quand tu ajoutes une capture de ton appli bancaire dans « À pointer », l'appli la lit (dans le téléphone, rien n'est envoyé) : elle trouve le solde de ton compte et te propose de le mettre à jour d'un toucher.",
+  "Les lignes à pointer dont le montant apparaît sur la capture sont marquées « ✓ vu sur la capture ».",
+  "Zoom de la capture de 40 % à 300 % ; en paysage, la liste à droite est plus compacte pour en voir plus.",
+  "« À pointer » montre aussi les fixes dont tu avais saisi le montant et dont la date est passée (« montant saisi, à vérifier ») : avant, ils étaient considérés comme passés sans que tu les voies.",
+ ]},
  {v:"4.28", d:"Décembre 2026", t:"Pointer avec ta banque sur le même écran", i:[
   "Dans « À pointer », le bouton 📷 « Ma capture banque » affiche une ou plusieurs captures d'écran de ton appli bancaire en haut, la liste à pointer en bas : tout sur le même écran. Zoom avec + et −, la capture n'est pas gardée. Tourne le téléphone en paysage : la capture se met à gauche et la liste à droite.",
   "Si tu quittes l'appli pour aller voir ta banque, la liste « À pointer » se rouvre toute seule à ton retour (pendant 30 minutes, tant que tu ne l'as pas fermée).",
@@ -3105,8 +3113,8 @@ function updateNotice(hadData){ const v = CHANGELOG[0].v;
   lsSet("mc-seen-ver", v); }
 /* ===== Rappel « à pointer » à l'ouverture ===== */
 function pointItems(){ const cp = curPeriod(), pv = prevMY(cp.m,cp.y), t = todayIso(), out = [];
-  const addFix = (kind,rows,mm,yy,carried) => { for (const r of rows){ if (!(N(r.montant) > 0 || isNum(r.m[mm]))) continue; const st = fixState(r,mm,yy); if (st.k !== "late") continue;
-    out.push({k:"fix", kind, id:r.id, mi:mm, yy, lib:r.n + (carried ? " (" + MOIS[mm].toLowerCase() + ")" : ""), sub:"le " + r.jour, amt:st.amt, sign:kind === "rev" ? 1 : -1}); } };
+  const addFix = (kind,rows,mm,yy,carried) => { for (const r of rows){ if (!(N(r.montant) > 0 || isNum(r.m[mm]))) continue; const st = fixState(r,mm,yy), sv = isNum(r.m[mm]) && !(r.got && r.got[yy*12+mm]) && r.jour && fixDate(r.jour,mm,yy) <= new Date(); if (st.k !== "late" && !sv) continue;
+    out.push({k:"fix", kind, id:r.id, mi:mm, yy, lib:r.n + (carried ? " (" + MOIS[mm].toLowerCase() + ")" : ""), sub:"le " + r.jour + (sv ? " · montant saisi, à vérifier" : ""), amt:st.amt, sign:kind === "rev" ? 1 : -1}); } };
   addFix("rev",S.fixRev,cp.m,cp.y,false); addFix("ch",S.fixCh,cp.m,cp.y,false);
   if (cutsOf()[ckey(cp.m,cp.y)]){ addFix("rev",S.fixRev,pv.m,pv.y,true); addFix("ch",S.fixCh,pv.m,pv.y,true); }
   const per = [cp].concat(cutsOf()[ckey(cp.m,cp.y)] ? [pv] : []);
@@ -3114,17 +3122,40 @@ function pointItems(){ const cp = curPeriod(), pv = prevMY(cp.m,cp.y), t = today
     if (!per.some(q => inMonth(j,q.m,q.y))) continue;
     out.push({k:"j", id:j.id, lib:j.lib || j.cat || j.type, sub:frDate(j.date) + " · " + (j.cat || TYPE_SHORT[j.type]), amt:N(j.montant), sign:(j.type === "Revenu" || j.type === "Retrait du Livret A") ? 1 : -1}); }
   return out; }
-let PTCAP = [], PTZ = 100;
+let PTCAP = [], PTZ = 100, PTOCR = null, OCRW = null;
+/* Lecture de la capture (OCR, dans le téléphone) : solde du compte + montants vus */
+const OCR_BASE = () => window.OCR_BASE || "https://cdn.jsdelivr.net/npm/";
+function ocrLoad(){ return window.Tesseract ? Promise.resolve() : new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = OCR_BASE() + "tesseract.js@5.1.1/dist/tesseract.min.js"; sc.onload = ok; sc.onerror = () => ko(new Error("load")); document.head.appendChild(sc); }); }
+async function ocrWorker(){ if (OCRW) return OCRW; await ocrLoad(); const B = OCR_BASE();
+  OCRW = await Tesseract.createWorker("fra", 1, {workerPath: B + "tesseract.js@5.1.1/dist/worker.min.js", corePath: B + "tesseract.js-core@5.1.1/", langPath: B + "@tesseract.js-data/fra@1.0.0/4.0.0_best_int"}); return OCRW; }
+function ocrParse(txt){ const L = String(txt).split(/\n/).map(x => x.trim()).filter(Boolean), re = /([+\-−–]?)\s?(?<![0-9.,])(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d+),(\d{2})\s?€/g, amts = [];
+  const val = m => parseFloat(m[2].replace(/[ .\u00a0\u202f]/g, "") + "." + m[3]);
+  let solde = null; const si = L.findIndex(l => /solde/i.test(l));
+  if (si >= 0) for (let i = si; i >= Math.max(0, si - 2) && solde === null; i--){ const m = [...L[i].matchAll(re)]; if (m.length) solde = (m[0][1] && m[0][1] !== "+" ? -1 : 1) * val(m[0]); }
+  for (const l of L) for (const m of l.matchAll(re)){ const v = val(m); if (isFinite(v)) amts.push(Math.round(v*100)/100); }
+  if (solde === null && amts.length) solde = amts[0];
+  return {solde, amts}; }
+async function ptOcr(){ const urls = PTCAP.slice(); PTOCR = {busy:true, solde:null, amts:[]}; sheetPoint();
+  try { const w = await ocrWorker(); let first = null; const all = [];
+    for (const u of urls){ const r = await w.recognize(u); const o = ocrParse(r.data.text); if (first === null && o.solde !== null) first = o.solde; all.push(...o.amts); }
+    if (urls.join() !== PTCAP.join()) return; PTOCR = {busy:false, solde:first, amts:all.filter(v => v !== Math.abs(first))};
+  } catch(e){ console.log("OCR error", e && (e.message || e)); OCRW = null; PTOCR = {busy:false, err:true}; }
+  if ($("#ptsheet")) sheetPoint(); }
 function sheetPoint(){ const L = pointItems(), oc = $("#ptcap"), ol = $("#ptlist"), keep = oc || ol ? {ct: oc ? oc.scrollTop : 0, cl: oc ? oc.scrollLeft : 0, lt: ol ? ol.scrollTop : 0} : null;
   lsSet("mc-ptopen", String(Date.now())); const cap = PTCAP.length > 0;
   openSheet(`<div id="ptsheet" style="display:contents"></div><div class="pthead"><h2>À pointer${L.length ? " (" + L.length + ")" : ""}</h2><label class="btn ghost sm ptcapbtn">📷 ${cap ? "Changer" : "Ma capture banque"}<input type="file" id="ptcapin" accept="image/*" multiple hidden></label></div>
-    ${cap ? `<div class="ptzoom"><button class="btn ghost sm" data-act="ptz" data-v="-1" aria-label="Dézoomer">−</button><span class="small muted">Capture de ta banque · ${PTZ} %</span><button class="btn ghost sm" data-act="ptz" data-v="1" aria-label="Zoomer">+</button><button class="btn ghost sm" data-act="ptcapx" aria-label="Retirer la capture">✕</button></div><div id="ptcap">${PTCAP.map(u => `<img src="${u}" alt="Capture de la banque" style="width:${PTZ}%">`).join("")}</div>`
+    ${cap ? `<div class="ptzoom"><button class="btn ghost sm" data-act="ptz" data-v="-1" aria-label="Dézoomer">−</button><span class="small muted">Capture de ta banque · ${PTZ} %</span><button class="btn ghost sm" data-act="ptz" data-v="1" aria-label="Zoomer">+</button><button class="btn ghost sm" data-act="ptcapx" aria-label="Retirer la capture">✕</button></div>${ptOcrBar()}<div id="ptcap">${PTCAP.map(u => `<img src="${u}" alt="Capture de la banque" style="width:${PTZ}%">`).join("")}</div>`
       : `<div class="small muted">Touche le rond quand l'opération est passée sur ton compte. Astuce : fais une capture d'écran de ton appli bancaire et ajoute-la avec 📷 pour tout voir sur le même écran.</div>`}
     <div class="rows" id="ptlist">${L.length ? L.map(o => `<div class="row"><button class="chk" data-act="pt-tog" data-kk="${o.k}" data-k="${o.kind || ""}" data-id="${o.id}" data-pm="${o.mi === undefined ? "" : o.mi}" data-py="${o.yy || ""}" aria-label="Pointer">${ICON.check}</button>
-      <div class="rowbtn"><div class="t">${esc(o.lib)}</div><div class="s">${esc(o.sub)}</div></div><div class="amt num ${o.sign>0?"pos":""}">${o.sign>0?"+":"−"} ${eur(o.amt)}</div></div>`).join("") : `<div class="empty">Tout est pointé. Bravo !</div>`}</div>
+      <div class="rowbtn"><div class="t">${esc(o.lib)}</div><div class="s">${esc(o.sub)}${PTOCR && PTOCR.amts && PTOCR.amts.some(v => Math.abs(v - o.amt) < 0.005) ? ' <span class="chip ok">✓ vu sur la capture</span>' : ""}</div></div><div class="amt num ${o.sign>0?"pos":""}">${o.sign>0?"+":"−"} ${eur(o.amt)}</div></div>`).join("") : `<div class="empty">Tout est pointé. Bravo !</div>`}</div>
     <div class="btns"><button class="btn" data-act="sheetclose" style="flex:1">Fermer</button></div>`);
   $("#sheet").classList.toggle("ptfull", cap);
   if (keep){ const c = $("#ptcap"), l = $("#ptlist"); if (c){ c.scrollTop = keep.ct; c.scrollLeft = keep.cl; } if (l) l.scrollTop = keep.lt; } }
+function ptOcrBar(){ const o = PTOCR; if (!o) return "";
+  if (o.busy) return `<div class="ptocr small muted">🔎 Lecture de la capture… (la 1re fois, quelques secondes)</div>`;
+  if (o.err) return `<div class="ptocr small muted">Lecture de la capture impossible (connexion ?). Tu peux toujours pointer à la main.</div>`;
+  const cur = isNum(S.settings.solde) ? S.settings.solde : null, same = cur !== null && o.solde !== null && Math.abs(cur - o.solde) < 0.005;
+  return o.solde === null ? `<div class="ptocr small muted">Solde non trouvé sur la capture.</div>` : `<div class="ptocr"><span>🏦 Solde lu : <b class="num">${eur(o.solde)}</b>${same ? " ✅" : ""}</span>${same ? "" : `<button class="btn sm" data-act="ptsolde">Mettre à jour mon solde</button>`}</div>`; }
 function remindOpen(){ if (lsGet("mc-remind") === "off" || V.wiz || !$("#sheetbg").hidden) return false; const t = todayIso(); if (lsGet("mc-remind-day") === t) return false;
   if (!pointItems().length) return false; lsSet("mc-remind-day", t); sheetPoint(); return true; }
 /* ===== Recherche, export du bilan, dupliquer, démarrage ===== */
