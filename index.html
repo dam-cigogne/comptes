@@ -243,7 +243,7 @@ nav.tabs button.add{color:var(--ink)}
 body.wiz nav.tabs{display:none}
 body.wiz{padding-bottom:30px}
 .pthead{display:flex;align-items:center;justify-content:space-between;gap:8px}.pthead h2{margin:0}.ptcapbtn{cursor:pointer;white-space:nowrap}
-#sheet.ptfull{max-height:97%;height:97%;overflow:hidden}#sheet.ptfull #ptlist{flex:1;min-height:0;overflow:auto}
+#sheet.ptfull{max-height:97%;height:97%;overflow:hidden}#sheet.ptfull #ptlist{flex:1;min-height:0;overflow:auto;display:block}#sheet.ptfull #ptlist > *{flex-shrink:0}
 @media (orientation:landscape){#sheet.ptfull{max-width:100%!important;height:96%;max-height:96%;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto;column-gap:14px;row-gap:8px;padding-left:calc(14px + env(safe-area-inset-left,0px));padding-right:calc(14px + env(safe-area-inset-right,0px))}#sheet.ptfull #ptcap{grid-column:1;grid-row:1 / 6;height:auto;flex:none}#sheet.ptfull .pthead,#sheet.ptfull .ptzoom,#sheet.ptfull .ptocr,#sheet.ptfull #ptlist,#sheet.ptfull .btns{grid-column:2}#sheet.ptfull .pthead{grid-row:1}#sheet.ptfull .ptzoom{grid-row:2}#sheet.ptfull h2{font-size:17px!important}#sheet.ptfull .btn{padding:6px 12px!important;font-size:13px!important;min-height:0!important}#sheet.ptfull .ptzoom .btn{width:34px;height:34px;padding:0!important}#sheet.ptfull #ptlist .row{padding-top:4px!important;padding-bottom:4px!important;min-height:0!important}#sheet.ptfull #ptlist .t{font-size:13.5px!important}#sheet.ptfull #ptlist .s{font-size:11.5px!important}#sheet.ptfull #ptlist .amt{font-size:14px!important}#sheet.ptfull #ptlist .chk{transform:scale(.8)}#sheet.ptfull .ptzoom .small{font-size:11px}#sheet.ptfull .ptocr{padding:5px 10px;font-size:13px}#sheet.ptfull .ptocr .btn{font-size:12px!important}#sheet.ptfull .ptocr{grid-row:3}#sheet.ptfull #ptlist{grid-row:4}#sheet.ptfull .btns{grid-row:5}}
 .ptocr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:12px;background:rgba(16,185,129,.12)}.chip.ok{background:rgba(16,185,129,.18);color:#0b7a55}
 .ptzoom{display:flex;align-items:center;gap:6px}.ptzoom span{flex:1;text-align:center}
@@ -2880,6 +2880,7 @@ const CHANGELOG = [
  {v:"4.29", d:"Décembre 2026", t:"La capture de ta banque est lue", i:[
   "Quand tu ajoutes une capture de ton appli bancaire dans « À pointer », l'appli la lit (dans le téléphone, rien n'est envoyé) : elle trouve le solde de ton compte et te propose de le mettre à jour d'un toucher.",
   "Les lignes à pointer dont le montant apparaît sur la capture sont marquées « ✓ vu sur la capture ».",
+  "Correctif : en paysage, les lignes de la liste à pointer ne se chevauchent plus quand elles sont nombreuses.",
   "Zoom de la capture de 40 % à 300 % ; en paysage, la liste à droite est plus compacte pour en voir plus.",
   "« À pointer » montre aussi les fixes dont tu avais saisi le montant et dont la date est passée (« montant saisi, à vérifier ») : avant, ils étaient considérés comme passés sans que tu les voies.",
  ]},
