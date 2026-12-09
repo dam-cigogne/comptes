@@ -695,7 +695,14 @@ function livretCalc(){
       + manuel.filter(m => isV(m) && low(m.poche) === low(p.n)).reduce((a,m) => a + N(m.montant), 0);
     const util = manuel.filter(m => low(m.pq) === low(p.n)).reduce((a,m) => a + N(m.montant), 0)
       + live().filter(j => j.type === "Retrait du Livret A" && low(j.poche) === low(p.n) && j.pointe === "x" && j.date > dep).reduce((a,j) => a + N(j.montant), 0);
-    return {id:p.id, n:p.n, mis, util, reste:mis - util}; });
+    const hist = [];
+    for (const j of live()) if (j.pointe === "x" && j.date > dep){
+      if (j.type === "Dépense" && j.cat === "Envois LIVRET A" && low(j.lib) === low(p.n)) hist.push({date:j.date, lib:j.note || j.lib, m:N(j.montant)});
+      else if (j.type === "Versement sur Livret A" && low(j.poche) === low(p.n)) hist.push({date:j.date, lib:j.lib, m:N(j.montant)});
+      else if (j.type === "Retrait du Livret A" && low(j.poche) === low(p.n)) hist.push({date:j.date, lib:j.lib, m:-N(j.montant)}); }
+    for (const m of manuel){ if (isV(m) && low(m.poche) === low(p.n)) hist.push({date:m.date, lib:m.lib, m:N(m.montant)}); else if (low(m.pq) === low(p.n)) hist.push({date:m.date, lib:m.lib, m:-N(m.montant)}); }
+    hist.sort((a,b) => String(b.date).localeCompare(String(a.date)));
+    return {id:p.id, n:p.n, mis, util, reste:mis - util, lines:(p.lines || []).filter(l => l.lib || N(l.v)), hist}; });
   const pochesReste = poches.reduce((a,p) => a + p.reste, 0), aMoi = solde - pochesReste;
   const sorties = e.futur.filter(f => f.fait !== "x").reduce((a,f) => a + N(f.sortie), 0);
   const entrees = e.futur.filter(f => f.fait !== "x").reduce((a,f) => a + N(f.entree), 0);
@@ -1504,7 +1511,7 @@ function viewSav(){
     <div class="rows">${moves.length ? moves.map(m => `<div class="row"><button class="rowbtn" ${m.kind === "S" ? `data-act="lvedit" data-id="${m.id}"` : m.kind === "J" ? `data-act="jedit" data-id="${m.id}"` : "disabled"}><div class="t">${esc(m.lib || m.org)}</div><div class="s">${frDate(m.date)} · ${esc(m.org)}</div>${m.note ? `<div class="s" style="font-style:italic">📝 ${esc(m.note)}</div>` : ""}</button>
       <div class="amt num ${m.vers ? "pos" : "neg"}">${m.vers ? "+ " + eur(m.vers) : "− " + eur(m.ret)}</div></div>`).join("") : '<div class="empty">Aucun mouvement.</div>'}</div></div>`,
   poc:`  <div class="card"><div class="top"><h2>Poches (argent qui n'est pas à moi)</h2><button class="btn sm" data-act="pochenew">Ajouter</button></div>
-    <div class="rows">${L.poches.length ? L.poches.map(p => `<div class="row"><button class="rowbtn" data-act="pocheedit" data-id="${p.id}"><div class="t">${esc(p.n)}</div><div class="s">mis de côté ${eur(p.mis)} · utilisé ${eur(p.util)}</div></button><div class="amt num">${eur(p.reste)}</div></div>`).join("") : '<div class="empty">Aucune poche.</div>'}</div></div>
+    <div class="rows">${L.poches.length ? L.poches.map(p => `<div class="row"><button class="rowbtn" data-act="pocheedit" data-id="${p.id}"><div class="t">${esc(p.n)}</div>${p.lines.length > 1 || (p.lines.length === 1 && p.lines[0].lib !== "Mis de côté") ? `<div class="s">${p.lines.map(l => esc(l.lib || "—") + " " + eur(N(l.v))).join(" · ")}</div>` : ""}<div class="s">mis de côté ${eur(p.mis)} · utilisé ${eur(p.util)}${p.hist.length ? " · détail ›" : ""}</div></button><div class="amt num">${eur(p.reste)}</div></div>`).join("") : '<div class="empty">Aucune poche.</div>'}</div></div>
   ${objHtml(L)}`,
   fut:`  <div class="card"><div class="top"><h2>FUTUR : sorties et entrées à venir</h2><button class="btn sm" data-act="futnew">Ajouter</button></div>
     <div class="rows">${e.futur.filter(f => V.futArch || !futArch(f)).length ? e.futur.filter(f => V.futArch || !futArch(f)).map(f => `<div class="row" ${futArch(f) ? 'style="opacity:.6"' : ""}><button class="chk ${f.fait === "x" ? "on" : ""}" data-act="futtoggle" data-id="${f.id}" aria-label="Fait">${ICON.check}</button>
@@ -1546,12 +1553,19 @@ function adjGo(){ const r = adjCalc(); if (r.diff === null) return toast("Saisis
   S.epargne.manuel.push({id:uid(), date:todayIso(), lib, montant:Math.abs(r.diff), pq: r.diff > 0 ? "Ajustement (+)" : "Ajustement (-)", upd:Date.now()});
   persist(); closeSheet(); render(); toast("Livret A réajusté : " + eur(r.real)); }
 const e_manuel = id => S.epargne.manuel.find(x => x.id === id);
+function pocheLines(p){ if (p.lines && p.lines.length) return p.lines; return N(p.f) ? [{lib:"Mis de côté", v:N(p.f)}] : [{lib:"", v:""}]; }
+function pocheLineHtml(l){ return `<div class="cl-l po-l"><input class="cl-lib" placeholder="Ex. Noël" aria-label="Libellé" value="${esc(l.lib || "")}"><input class="cl-v" inputmode="decimal" placeholder="0,00" aria-label="Montant" value="${l.v === "" || l.v === undefined ? "" : String(l.v).replace(".",",")}"><button class="cl-x" data-act="po-dell" aria-label="Supprimer cette ligne">✕</button></div>`; }
+function pocheHistHtml(id){ const P = livretCalc().poches.find(x => x.id === id); if (!P || !P.hist.length) return "";
+  return `<div class="small" style="margin-top:12px"><b>Arrivé ou sorti tout seul</b></div><div class="rows">${P.hist.map(h => `<div class="row"><div class="rowbtn"><div class="t">${esc(h.lib || "—")}</div><div class="s">${h.date ? frDate(h.date) : ""}</div></div><div class="amt num ${h.m > 0 ? "pos" : ""}">${h.m > 0 ? "+ " : "− "}${eur(Math.abs(h.m))}</div></div>`).join("")}</div>`; }
 function sheetPoche(id){
   const p = id ? S.epargne.poches.find(x => x.id === id) : {n:"", f:""};
   openSheet(`<h2>${id ? "Modifier" : "Nouvelle"} poche</h2>
     <label class="f">Nom<input id="p-n" value="${esc(p.n)}"></label>
-    <label class="f">Mis de côté à la main (€)<input id="p-f" inputmode="decimal" value="${p.f === "" ? "" : String(p.f).replace(".",",")}"></label>
-    <div class="small muted">S'ajoute aux dépenses « Envois LIVRET A » pointées, dont le libellé porte le nom de la poche.</div>
+    <div class="small" style="margin-top:8px"><b>Mis de côté à la main</b> : une ligne par chose (ex. « Noël » 50 €, « Naissance Mike » 30 €).</div>
+    <div id="po-lines">${pocheLines(p).map(l => pocheLineHtml(l)).join("")}</div>
+    <div class="btns" style="margin-top:4px"><button class="btn ghost sm" data-act="po-addl">+ Ajouter une ligne</button></div>
+    <div class="small muted">S'ajoute à ce qui arrive tout seul dans la poche (envois depuis Mois, versements, fixes liés).</div>
+    ${id ? pocheHistHtml(id) : ""}
     <div class="btns"><button class="btn" data-act="po-save" data-id="${id||""}" style="flex:1">Enregistrer</button>${id ? `<button class="btn danger" data-act="po-del" data-id="${id}">Supprimer</button>` : ""}<button class="btn ghost" data-act="sheetclose">Fermer</button></div>`);
 }
 function sheetFutur(id){
@@ -2485,7 +2499,9 @@ document.addEventListener("click", ev => { if (FUN()){ const c = ev.target.close
       else if (id) Object.assign(e_manuel(id), o); else S.epargne.manuel.push(Object.assign({id:uid()}, o)); persist(); closeSheet(); render(); break; }
     case "lv-del": { const m = e_manuel(id); m.del = true; m.upd = Date.now(); if (m.lk){ const x = S.acctMv.find(y => y.id === m.lk); if (x){ x.del = true; x.upd = Date.now(); } } persist(); closeSheet(); render(); break; }
     case "pochenew": sheetPoche(""); break; case "pocheedit": sheetPoche(id); break;
-    case "po-save": { const n = $("#p-n").value.trim(); if (!n) return toast("Donnez un nom"); const o = {n, f:parseNum($("#p-f").value) || 0};
+    case "po-addl": { const d = document.createElement("div"); d.innerHTML = pocheLineHtml({lib:"", v:""}); const el = d.firstChild; $("#po-lines").appendChild(el); el.querySelector(".cl-lib").focus(); break; }
+    case "po-dell": { const d = b.closest(".po-l"); if (d) d.remove(); break; }
+    case "po-save": { const n = $("#p-n").value.trim(); if (!n) return toast("Donnez un nom"); const lines = [...document.querySelectorAll("#po-lines .po-l")].map(d => ({lib:d.querySelector(".cl-lib").value.trim(), v:Math.round((parseNum(d.querySelector(".cl-v").value) || 0)*100)/100})).filter(l => l.lib || l.v), o = {n, lines, f:Math.round(lines.reduce((a,l) => a + l.v, 0)*100)/100};
       if (id) Object.assign(S.epargne.poches.find(x => x.id === id), o); else S.epargne.poches.push(Object.assign({id:uid()}, o)); persist(); closeSheet(); render(); break; }
     case "granopen": sheetGran(); break;
     case "granprev": V.gk = (V.gk != null ? V.gk : granKey(todayIso())) - 1; sheetGran(); break;
@@ -2878,6 +2894,10 @@ document.addEventListener("change", ev => { if (ev.target.id === "sch-a" || ev.t
 applyTheme();
 /* ===== Historique des mises à jour ===== */
 const CHANGELOG = [
+ {v:"4.30", d:"Décembre 2026", t:"Le détail de tes poches", i:[
+  "Dans une poche, « Mis de côté à la main » se découpe en plusieurs lignes avec un nom (ex. « Noël » 50 € et « Naissance Mike » 30 €). Le détail s'affiche sous le nom de la poche.",
+  "En touchant une poche, tu vois aussi tout ce qui y est arrivé ou sorti tout seul (envois depuis Mois, versements, fixes liés), avec la date.",
+ ]},
  {v:"4.29", d:"Décembre 2026", t:"La capture de ta banque est lue", i:[
   "Quand tu ajoutes une capture de ton appli bancaire dans « À pointer », l'appli la lit (dans le téléphone, rien n'est envoyé) : elle trouve le solde de ton compte et te propose de le mettre à jour d'un toucher.",
   "Les lignes à pointer dont le montant apparaît sur la capture sont marquées « ✓ vu sur la capture ».",
