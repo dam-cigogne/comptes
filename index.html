@@ -1091,7 +1091,7 @@ function viewMonth(){
       <div class="small muted" style="margin-top:6px"><b>Revenus</b> = tes revenus fixes prévus ce mois-ci (même pas encore reçus) + les revenus ajoutés au journal.<br><b>Dépenses</b> = tes charges fixes prévues (même pas encore passées) + les dépenses du journal, hors épargne.<br><b>Résultat</b> = revenus − dépenses − épargne. Il dit si le mois est équilibré, quel que soit le solde de ton compte.<br><b>Épargne du mois</b> = ce que tu as versé vers le Livret A ce mois-ci.</div></details></div>
   ${mvBar}
   ${mvv === "all" ? splitCard(c) : ""}
-  ${mvv !== "ops" ? fixCard + carryFix : ""}
+  ${mvv !== "ops" ? carryFix + fixCard : ""}
   ${mvv !== "fix" ? carryOps + opsCard : ""}`;
 }
 
@@ -2895,6 +2895,9 @@ document.addEventListener("change", ev => { if (ev.target.id === "sch-a" || ev.t
 applyTheme();
 /* ===== Historique des mises à jour ===== */
 const CHANGELOG = [
+ {v:"4.32", d:"Décembre 2026", t:"Le mois d'avant en premier", i:[
+  "Après une clôture, les fixes du mois d'avant pas encore passés s'affichent en haut de l'onglet Fixes, avant ceux du mois en cours.",
+ ]},
  {v:"4.31", d:"Décembre 2026", t:"Paie en avance", i:[
   "Clôture : une paie dont tu avais saisi le montant du mois apparaît maintenant dans « déjà reçus » (avant, elle était oubliée et comptée deux fois).",
   "Après une clôture, les fixes repris du mois d'avant sont dans l'onglet Fixes, et les opérations reprises dans l'onglet Opérations.",
