@@ -2144,8 +2144,9 @@ function sheetClose(){ const x = closeCtx(), cp = x.cp, np = x.np;
   openSheet(`<div id="clsheet"><h2>Clôture de fin de ${MOIS[cp.m].toLowerCase()}</h2>
     <div class="small muted">Fait le point pour savoir combien tu peux mettre de côté. Le mois de <b>${MOIS[np.m].toLowerCase()}</b> démarre le ${frDate(x.cut)} (si tu es payé avant la date habituelle, il démarre plus tôt, cette fois seulement). Tout ce qui n'est pas pointé de ${MOIS[cp.m].toLowerCase()} est déplacé dans ${MOIS[np.m].toLowerCase()} (les opérations du journal restent dans leur mois d'origine, leur montant est repris dans le reste à vivre du nouveau mois) : l'argent reste sur ton compte pour couvrir ce qui va encore être débité.</div>
     <label class="f">Solde actuel de ton compte, paie comprise : regarde ta banque (€)<input id="cl-solde" inputmode="decimal" value="${sd === "" ? "" : String(sd).replace(".",",")}"></label>
-    <label class="f">Paie / revenu déjà reçu non listé ci-dessous (€)<input id="cl-man" inputmode="decimal" placeholder="Ex. 2300 : ta paie, déjà dans le solde"></label>
     ${x.lines.length ? `<div class="small" style="margin-top:6px"><b>Revenus de ${MOIS[np.m].toLowerCase()} déjà reçus</b> : coche et mets le montant réellement reçu (déjà dans le solde ci-dessus). S'il diffère du prévu, le montant de ${MOIS[np.m].toLowerCase()} est mis à jour :</div>${x.lines.map(o => `<div class="chkl2" style="margin:4px 0"><input type="checkbox" class="cl-rev" data-i="${o.i}" ${(fixDate(o.r.jour,np.m,np.y) - new Date()) < 7*864e5 || (x.cut < defRange(np.m,np.y)[0] && fixDate(o.r.jour,np.m,np.y) <= new Date(isoAdd(defRange(np.m,np.y)[0],5) + "T00:00:00")) ? "checked" : ""}><span style="flex:1">${esc(o.r.n)} <span class="muted small">(prévu ${eur(o.r.montant)})</span></span><input class="cl-ra" data-i="${o.i}" inputmode="decimal" value="${String(isNum(o.r.m[np.m]) ? o.r.m[np.m] : o.r.montant).replace(".",",")}" style="width:96px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:8px;font-size:16px;text-align:right"></div>`).join("")}` : ""}
+    <label class="f">Autre revenu déjà reçu, absent de la liste (€)<input id="cl-man" inputmode="decimal" placeholder="Ex. une prime, déjà dans le solde"></label>
+    <div class="small muted">Ta paie est dans la liste au-dessus : coche-la plutôt que de la remettre ici, sinon elle restera « à venir » en ${MOIS[np.m].toLowerCase()} et sera comptée deux fois.</div>
     <div id="cl-sum"></div>
     <div class="small" style="margin-top:8px"><b>À mettre de côté sur le Livret A</b> : tu peux le découper en plusieurs virements (ex. « Prime » et « Épargne ${MOIS[cp.m].toLowerCase()} »).</div>
     <div id="cl-lines"><div class="cl-l"><input class="cl-lib" value="Épargne ${MOIS[cp.m].toLowerCase()}" aria-label="Libellé"><input id="cl-amt" class="cl-v" inputmode="decimal" aria-label="Montant"><span class="cl-x"></span></div></div>
@@ -2648,7 +2649,8 @@ document.addEventListener("input", ev => { const t = ev.target; if (t.id !== "em
 document.addEventListener("input", ev => { if (ev.target.id === "f-lib" || ev.target.id === "f-sacs") granInfo(); });
 document.addEventListener("input", ev => { if (ev.target.id === "adj-real") adjUpdate(); if (ev.target.id === "sq") $("#sq-res").innerHTML = searchHtml(ev.target.value); });
 document.addEventListener("input", ev => { if (ev.target.id === "cl-amt") ev_amt_auto = false; else if (ev.target.closest && ev.target.closest("#clsheet")) clUpdate(); });
-document.addEventListener("change", ev => { if (ev.target.closest && ev.target.closest("#clsheet")) clUpdate(); });
+document.addEventListener("change", ev => { if (ev.target.id === "cl-man"){ const v = parseNum(ev.target.value); if (v){ const hit = [...document.querySelectorAll("#clsheet .cl-rev")].find(e => !e.checked && Math.abs((parseNum(document.querySelector('#clsheet .cl-ra[data-i="' + e.dataset.i + '"]').value) || 0) - v) < 0.005); if (hit){ hit.checked = true; ev.target.value = ""; toast("C'est ta paie de la liste : je l'ai cochée à la place"); } } }
+  if (ev.target.closest && ev.target.closest("#clsheet")) clUpdate(); });
 document.addEventListener("input", ev => { if (V.tab === "add" && /^f-(mont|date)$/.test(ev.target.id)) updateInfo(); });
 
 /* ============ Rapprochement bancaire ============ */
@@ -2895,6 +2897,9 @@ document.addEventListener("change", ev => { if (ev.target.id === "sch-a" || ev.t
 applyTheme();
 /* ===== Historique des mises à jour ===== */
 const CHANGELOG = [
+ {v:"4.33", d:"Décembre 2026", t:"Clôture plus claire", i:[
+  "Dans la clôture, la case « Autre revenu déjà reçu » est sous la liste des revenus, et si tu y tapes le montant d'une paie de la liste, l'appli coche la paie à la place (sinon elle restait « à venir » et comptait deux fois).",
+ ]},
  {v:"4.32", d:"Décembre 2026", t:"Le mois d'avant en premier", i:[
   "Après une clôture, les fixes du mois d'avant pas encore passés s'affichent en haut de l'onglet Fixes, avant ceux du mois en cours.",
  ]},
