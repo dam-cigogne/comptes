@@ -461,19 +461,27 @@ const frDate = iso => iso ? iso.slice(8,10)+"/"+iso.slice(5,7) : "";
 let S = null, memCopy = null, DEMO = false, REAL = null;   // DEMO : mode démo, rien n'est enregistré
 function load(){ try { const t = localStorage.getItem(KEY); if (t) return JSON.parse(t); } catch(e){} return memCopy; }
 /* ============ Annuler (historique des dernières manips, gardé tant que l'appli est ouverte) ============ */
-let UNDO = [], UNDO_BASE = null, UNDO_LBL = {t:"", at:0}, UNDO_SKIP = false;
+let UNDO = [], REDO = [], UNDO_BASE = null, UNDO_LBL = {t:"", at:0}, UNDO_SKIP = false;
 function undoTrack(){ if (!S || DEMO) return; let j; try { j = JSON.stringify(S); } catch(e){ return; }
   if (UNDO_SKIP){ UNDO_SKIP = false; UNDO_BASE = j; return; }
   if (UNDO_BASE !== null && j !== UNDO_BASE && Date.now() - UNDO_LBL.at < 4000 && UNDO_LBL.t){ const lbl = UNDO_LBL.t, top = UNDO[0];
+    REDO = [];
     if (top && top.label === lbl && Date.now() - top.at < 2500) top.at = Date.now(); else { UNDO.unshift({label:lbl, at:Date.now(), data:UNDO_BASE}); if (UNDO.length > 15) UNDO.length = 15; } }
   UNDO_BASE = j; undoFab(); }
 function undoFab(){ let f = document.getElementById("undoFab"); if (!f){ f = document.createElement("button"); f.id = "undoFab"; f.dataset.act = "undoopen"; f.setAttribute("aria-label", "Annuler une manip"); document.body.appendChild(f); }
-  f.hidden = !UNDO.length || V.wiz; f.innerHTML = `↶<span>${UNDO.length}</span>`; }
+  f.hidden = !(UNDO.length || REDO.length) || V.wiz; f.innerHTML = `↶<span>${UNDO.length}</span>`; }
 function sheetUndo(){ const hh = d => { const x = new Date(d); return pad(x.getHours()) + "h" + pad(x.getMinutes()); };
   openSheet(`<h2>Annuler</h2><div class="small muted">Tes dernières manips, la plus récente en haut. Touche « Annuler » : celle-ci <b>et toutes celles au-dessus</b> sont défaites. Gardé tant que l'appli reste ouverte (15 au maximum).</div>
+    ${REDO.length ? `<div class="small" style="margin-top:8px"><b>Annulé, à rétablir si tu changes d'avis</b></div><div class="rows">${REDO.map((u,i) => `<div class="row"><div class="rowbtn"><div class="t">${esc(u.label)}</div><div class="s">annulé à ${hh(u.at)}${i ? " · rétablit aussi les " + i + " au-dessus" : ""}</div></div><button class="btn sm" data-act="redodo" data-i="${i}">Rétablir</button></div>`).join("")}</div><div class="small muted">Dès que tu refais une nouvelle manip, ces lignes ne peuvent plus être rétablies.</div><div class="small" style="margin-top:8px"><b>Dernières manips</b></div>` : ""}
     <div class="rows">${UNDO.map((u,i) => `<div class="row"><div class="rowbtn"><div class="t">${esc(u.label)}</div><div class="s">${hh(u.at)}${i ? " · annule aussi les " + i + " au-dessus" : ""}</div></div><button class="btn ghost sm" data-act="undodo" data-i="${i}">Annuler</button></div>`).join("") || '<div class="empty">Rien à annuler.</div>'}</div>
     <div class="btns"><button class="btn" data-act="sheetclose" style="flex:1">Fermer</button></div>`); }
-function undoDo(i){ const u = UNDO[i]; if (!u) return; const done = UNDO.slice(0, i + 1).map(x => x.label); S = JSON.parse(u.data); UNDO = UNDO.slice(i + 1); UNDO_SKIP = true; persist(); closeSheet(); render(); undoFab();
+function redoDo(i){ const r = REDO[i]; if (!r) return; const done = REDO.slice(0, i + 1);
+  UNDO = done.slice().reverse().map(x => ({label:x.label, at:x.at, data:x.before})).concat(UNDO); S = JSON.parse(r.after); REDO = REDO.slice(i + 1); UNDO_SKIP = true; persist(); closeSheet(); render(); undoFab();
+  toast("Rétabli : " + done.map(x => x.label).slice(0,3).join(" ; ")); }
+function undoDo(i){ const u = UNDO[i]; if (!u) return; const done = UNDO.slice(0, i + 1).map(x => x.label);
+  const states = [UNDO_BASE].concat(UNDO.slice(0, i + 1).map(x => x.data));
+  REDO = UNDO.slice(0, i + 1).map((x, k) => ({label:x.label, at:Date.now(), before:x.data, after:states[k]})).reverse().concat(REDO);
+  S = JSON.parse(u.data); UNDO = UNDO.slice(i + 1); UNDO_SKIP = true; persist(); closeSheet(); render(); undoFab();
   toast("Annulé : " + done.slice(0,3).join(" ; ") + (done.length > 3 ? " (+" + (done.length - 3) + ")" : "")); }
 document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-act]"); if (!b || /^undo/.test(b.dataset.act)) return;
   const row = b.closest(".row"), rt = row && row.querySelector(".t"), sh = !$("#sheetbg").hidden && $("#sheet h2");
@@ -2412,6 +2420,7 @@ document.addEventListener("click", ev => { if (FUN()){ const c = ev.target.close
     case "sm-save": { const r = findFix(k,id); const v = parseNum($("#m-val").value); r.m[V.m] = $("#m-val").value.trim() === "" ? "" : (v === null ? "" : v); persist(); closeSheet(); render(); break; }
     case "sm-reset": { findFix(k,id).m[V.m] = ""; persist(); closeSheet(); render(); break; }
     case "undoopen": sheetUndo(); break;
+    case "redodo": redoDo(+b.dataset.i); break;
     case "undodo": undoDo(+b.dataset.i); break;
     case "sheetclose": closeSheet(true); break;
     case "ptz": PTZ = Math.max(40, Math.min(300, PTZ + (PTZ < 100 || (PTZ === 100 && +b.dataset.v < 0) ? 20 : 50) * +b.dataset.v)); lsSet("mc-ptz", String(PTZ)); sheetPoint(); break;
@@ -2947,7 +2956,7 @@ applyTheme();
 /* ===== Historique des mises à jour ===== */
 const CHANGELOG = [
  {v:"4.38", d:"Décembre 2026", t:"Bouton Annuler", i:[
-  "Un bouton rond ↶ en bas à gauche apparaît dès que tu fais une manip : il liste tes 15 dernières manips (avec ce qui a été fait et l'heure) et tu peux revenir en arrière d'une ou plusieurs d'un coup. L'historique est gardé tant que l'appli reste ouverte.",
+  "Un bouton rond ↶ en bas à gauche apparaît dès que tu fais une manip : il liste tes 15 dernières manips (avec ce qui a été fait et l'heure) et tu peux revenir en arrière d'une ou plusieurs d'un coup, puis « Rétablir » si tu changes d'avis. L'historique est gardé tant que l'appli reste ouverte.",
  ]},
  {v:"4.37", d:"Décembre 2026", t:"Livret A rangé par mois", i:[
   "Les mouvements du Livret A sont rangés par mois : le mois le plus récent est ouvert, les autres sont pliés avec leur total. Touche un mois pour le déplier.",
