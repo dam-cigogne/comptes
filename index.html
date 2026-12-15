@@ -1066,12 +1066,14 @@ function viewMonth(){
   const kv = (l,v,cl) => `<div class="kv"><span>${l}</span><span class="num ${cl||""}">${eur(v)}</span></div>`;
   const pv = prevMY(V.m,V.y);
   const carried = cutsOf()[ckey(V.m,V.y)] ? [["rev",S.fixRev],["ch",S.fixCh]].flatMap(([k,rows]) => byDay(rows).filter(r => N(r.montant) > 0 || isNum(r.m[pv.m])).filter(r => fixState(r,pv.m,pv.y).k !== "ok").map(r => fixRowHtml(k,r,pv))) : [];
+  const carriedOps = [];
   if (cutsOf()[ckey(V.m,V.y)]) for (const j of live().filter(j => inMonth(j,pv.m,pv.y) && j.pointe !== "x" && ["Dépense","Revenu","Versement sur Livret A","Retrait du Livret A"].includes(j.type)).sort((a,b) => b.date.localeCompare(a.date))){
     const sg = j.type === "Revenu" || j.type === "Retrait du Livret A" ? 1 : -1;
-    carried.push(`<div class="row"><button class="chk" data-act="jtoggle" data-id="${j.id}" aria-label="Pointer">${ICON.check}</button>${dotHtml(j.cat || TYPE_SHORT[j.type])}
+    carriedOps.push(`<div class="row"><button class="chk" data-act="jtoggle" data-id="${j.id}" aria-label="Pointer">${ICON.check}</button>${dotHtml(j.cat || TYPE_SHORT[j.type])}
       <button class="rowbtn" data-act="jedit" data-id="${j.id}"><div class="t">${esc(j.lib || j.cat || j.type)} <span class="muted small">(${MOIS[pv.m].toLowerCase()})</span></div><div class="s">${frDate(j.date)} · ${esc(j.cat || TYPE_SHORT[j.type])}</div>${j.note ? `<div class="s" style="font-style:italic">📝 ${esc(j.note)}</div>` : ""}</button>
       <div class="amt num ${sg>0?"pos":""}">${sg>0?"+":"−"} ${eur(j.montant)}</div></div>`); }
-  const carryHtml = carried.length ? `<div class="card"><h2>Repris de ${MOIS[pv.m].toLowerCase()}</h2><div class="small muted">Éléments de ${MOIS[pv.m].toLowerCase()} pas encore pointés (fixes et opérations) : leur montant est déjà réservé dans votre reste à vivre. Touchez le rond quand ils sont passés.</div><div class="rows">${carried.join("")}</div></div>` : "";
+  const carryCard = (L, what) => L.length ? `<div class="card"><h2>${what} de ${MOIS[pv.m].toLowerCase()} pas encore passé${what === "Opérations" ? "e" : ""}s</h2><div class="small muted">Pas encore passés en ${MOIS[pv.m].toLowerCase()} : leur montant est déjà réservé dans ton reste à vivre. Touche le rond quand ils sont passés.</div><div class="rows">${L.join("")}</div></div>` : "";
+  const carryFix = carryCard(carried, "Fixes"), carryOps = carryCard(carriedOps, "Opérations");
   const fixCard = `  <div class="card"><div class="top"><h2>Fixes et revenus</h2>
 </div>
     <div class="small muted">Touchez le rond pour pointer. Touchez la ligne pour saisir un montant différent ce mois-ci.</div>
@@ -1089,9 +1091,8 @@ function viewMonth(){
       <div class="small muted" style="margin-top:6px"><b>Revenus</b> = tes revenus fixes prévus ce mois-ci (même pas encore reçus) + les revenus ajoutés au journal.<br><b>Dépenses</b> = tes charges fixes prévues (même pas encore passées) + les dépenses du journal, hors épargne.<br><b>Résultat</b> = revenus − dépenses − épargne. Il dit si le mois est équilibré, quel que soit le solde de ton compte.<br><b>Épargne du mois</b> = ce que tu as versé vers le Livret A ce mois-ci.</div></details></div>
   ${mvBar}
   ${mvv === "all" ? splitCard(c) : ""}
-  ${mvv !== "ops" ? fixCard : ""}
-  ${carryHtml}
-  ${mvv !== "fix" ? opsCard : ""}`;
+  ${mvv !== "ops" ? fixCard + carryFix : ""}
+  ${mvv !== "fix" ? carryOps + opsCard : ""}`;
 }
 
 function catOptions(sel){
@@ -2130,7 +2131,7 @@ function closeCtx(){ const t = todayIso(), cur = curPeriod(), cc = cutsOf(), d0 
   const recent = cc[ckey(cur.m,cur.y)] && cc[ckey(cur.m,cur.y)] >= isoAdd(t,-5);
   const avail = early || (!cc[ckey(np.m,np.y)] && !recent);
   const td0 = new Date(cut + "T00:00:00");
-  const lines = S.fixRev.map((r,i) => ({r,i})).filter(o => N(o.r.montant) > 0 && o.r.jour && fixDate(o.r.jour,np.m,np.y) >= td0 && o.r.m[np.m] !== "x" && !isNum(o.r.m[np.m]));
+  const lines = S.fixRev.map((r,i) => ({r,i})).filter(o => N(o.r.montant) > 0 && o.r.jour && fixDate(o.r.jour,np.m,np.y) >= td0 && o.r.m[np.m] !== "x" && !(isNum(o.r.m[np.m]) && o.r.got && o.r.got[np.y*12+np.m]));
   return {cp, np, lines, cut, avail}; }
 function closeSim(solde, checked, man){ const x = closeCtx(), cp = x.cp;
   const c0 = calc(cp.m,cp.y); const rec = checked.reduce((a,o) => a + o.a, 0) + (man || 0);
@@ -2144,7 +2145,7 @@ function sheetClose(){ const x = closeCtx(), cp = x.cp, np = x.np;
     <div class="small muted">Fait le point pour savoir combien tu peux mettre de côté. Le mois de <b>${MOIS[np.m].toLowerCase()}</b> démarre le ${frDate(x.cut)} (si tu es payé avant la date habituelle, il démarre plus tôt, cette fois seulement). Tout ce qui n'est pas pointé de ${MOIS[cp.m].toLowerCase()} est déplacé dans ${MOIS[np.m].toLowerCase()} (les opérations du journal restent dans leur mois d'origine, leur montant est repris dans le reste à vivre du nouveau mois) : l'argent reste sur ton compte pour couvrir ce qui va encore être débité.</div>
     <label class="f">Solde actuel de ton compte, paie comprise : regarde ta banque (€)<input id="cl-solde" inputmode="decimal" value="${sd === "" ? "" : String(sd).replace(".",",")}"></label>
     <label class="f">Paie / revenu déjà reçu non listé ci-dessous (€)<input id="cl-man" inputmode="decimal" placeholder="Ex. 2300 : ta paie, déjà dans le solde"></label>
-    ${x.lines.length ? `<div class="small" style="margin-top:6px"><b>Revenus de ${MOIS[np.m].toLowerCase()} déjà reçus</b> : coche et mets le montant réellement reçu (déjà dans le solde ci-dessus). S'il diffère du prévu, le montant de ${MOIS[np.m].toLowerCase()} est mis à jour :</div>${x.lines.map(o => `<div class="chkl2" style="margin:4px 0"><input type="checkbox" class="cl-rev" data-i="${o.i}" ${(fixDate(o.r.jour,np.m,np.y) - new Date()) < 7*864e5 || (x.cut < defRange(np.m,np.y)[0] && fixDate(o.r.jour,np.m,np.y) <= new Date(isoAdd(defRange(np.m,np.y)[0],5) + "T00:00:00")) ? "checked" : ""}><span style="flex:1">${esc(o.r.n)} <span class="muted small">(prévu ${eur(o.r.montant)})</span></span><input class="cl-ra" data-i="${o.i}" inputmode="decimal" value="${String(o.r.montant).replace(".",",")}" style="width:96px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:8px;font-size:16px;text-align:right"></div>`).join("")}` : ""}
+    ${x.lines.length ? `<div class="small" style="margin-top:6px"><b>Revenus de ${MOIS[np.m].toLowerCase()} déjà reçus</b> : coche et mets le montant réellement reçu (déjà dans le solde ci-dessus). S'il diffère du prévu, le montant de ${MOIS[np.m].toLowerCase()} est mis à jour :</div>${x.lines.map(o => `<div class="chkl2" style="margin:4px 0"><input type="checkbox" class="cl-rev" data-i="${o.i}" ${(fixDate(o.r.jour,np.m,np.y) - new Date()) < 7*864e5 || (x.cut < defRange(np.m,np.y)[0] && fixDate(o.r.jour,np.m,np.y) <= new Date(isoAdd(defRange(np.m,np.y)[0],5) + "T00:00:00")) ? "checked" : ""}><span style="flex:1">${esc(o.r.n)} <span class="muted small">(prévu ${eur(o.r.montant)})</span></span><input class="cl-ra" data-i="${o.i}" inputmode="decimal" value="${String(isNum(o.r.m[np.m]) ? o.r.m[np.m] : o.r.montant).replace(".",",")}" style="width:96px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:8px;font-size:16px;text-align:right"></div>`).join("")}` : ""}
     <div id="cl-sum"></div>
     <div class="small" style="margin-top:8px"><b>À mettre de côté sur le Livret A</b> : tu peux le découper en plusieurs virements (ex. « Prime » et « Épargne ${MOIS[cp.m].toLowerCase()} »).</div>
     <div id="cl-lines"><div class="cl-l"><input class="cl-lib" value="Épargne ${MOIS[cp.m].toLowerCase()}" aria-label="Libellé"><input id="cl-amt" class="cl-v" inputmode="decimal" aria-label="Montant"><span class="cl-x"></span></div></div>
@@ -2181,7 +2182,7 @@ function closeMonth(){ const r = clRead(), o = closeSim(r.solde, r.ch, r.man), c
   if (pl > 0 && A) mk("Dépense", A, L0, pl);
   const rest = (A && pl > 0) ? su : amt0; if (rest > 0) mk("Versement sur Livret A", "", (A && pl > 0) ? L0 + " (surplus)" : L0, rest);
   for (const l of LL.slice(1)) if (l.v > 0) mk("Versement sur Livret A", "", l.lib || "Virement Livret A", l.v);
-  for (const o of r.ch){ const f = S.fixRev[o.i]; if (Math.abs(o.a - N(f.montant)) < 0.005) f.m[np.m] = "x"; else { f.m[np.m] = o.a; f.got = f.got || {}; f.got[np.y*12+np.m] = true; } }
+  for (const o of r.ch){ const f = S.fixRev[o.i]; if (Math.abs(o.a - N(f.montant)) < 0.005 && !isNum(f.m[np.m])) f.m[np.m] = "x"; else { f.m[np.m] = o.a; f.got = f.got || {}; f.got[np.y*12+np.m] = true; } }
   S.settings.solde = Math.round((r.solde - amt)*100)/100;
   V.m = np.m; V.y = np.y; persist(); closeSheet(); render(); toast("Mois clôturé · " + MOIS[np.m] + " commence" + (moved ? " · " + moved + " opération(s) reportée(s)" : "")); }
 function undoClose(){ const u = S.lastClose; if (!u) return; S.journal = JSON.parse(u.journal); S.fixRev = JSON.parse(u.fixRev); S.settings.solde = u.solde;
@@ -2895,6 +2896,8 @@ applyTheme();
 /* ===== Historique des mises à jour ===== */
 const CHANGELOG = [
  {v:"4.31", d:"Décembre 2026", t:"Paie en avance", i:[
+  "Clôture : une paie dont tu avais saisi le montant du mois apparaît maintenant dans « déjà reçus » (avant, elle était oubliée et comptée deux fois).",
+  "Après une clôture, les fixes repris du mois d'avant sont dans l'onglet Fixes, et les opérations reprises dans l'onglet Opérations.",
   "Clôture faite avant la date habituelle (paie versée en avance) : la paie du mois suivant est cochée d'office comme déjà reçue ; il te reste à vérifier son montant.",
  ]},
  {v:"4.30", d:"Décembre 2026", t:"Le détail de tes poches", i:[
