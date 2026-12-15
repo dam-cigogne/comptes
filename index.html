@@ -600,8 +600,8 @@ function periodOf(iso){ const P = payday(); let y = +iso.slice(0,4), m = +iso.sl
 const curPeriod = () => periodOf(todayIso());
 /* Fixe lié à une poche du Livret A : pointer le fixe = versement dans la poche */
 function fixPt(k, r, mi, y, on){ const c = r.m[mi], key = y*12+mi, st = fixState(r, mi, y), amt = st.amt;
-  if (on){ if (isNum(c)){ r.got = r.got || {}; r.got[key] = true; } else r.m[mi] = "x"; }
-  else { if (r.got && r.got[key]) delete r.got[key]; else if (isNum(c)){ r.todo = r.todo || {}; r.todo[key] = true; } else r.m[mi] = ""; }
+  if (on){ r.got = r.got || {}; r.got[key] = true; if (!isNum(c)) r.m[mi] = "x"; }
+  else { if (r.got && r.got[key] && isNum(c)) delete r.got[key]; else if (c === "x"){ r.m[mi] = ""; if (r.got) delete r.got[key]; } else if (isNum(c)){ r.todo = r.todo || {}; r.todo[key] = true; } else r.m[mi] = ""; }
   if (k !== "ch" || !r.poche) return;
   const fx = r.id + ":" + key, M = S.epargne.manuel, ex = M.find(m => m.fx === fx && !m.del);
   if (on && !ex && amt > 0){ const dp = r.jour ? fixDate(r.jour, mi, y) : new Date(); const iso = dp.getFullYear() + "-" + pad(dp.getMonth()+1) + "-" + pad(dp.getDate());
@@ -2002,7 +2002,8 @@ function yearCheck(){
   if (!S || V.wiz || !$("#sheetbg").hidden) return;
   const cy = curPeriod().y;
   if (S.fixYear === undefined){ S.fixYear = cy; persist(); return; }
-  if (cy > S.fixYear) sheetYear(cy);
+  if (cy > S.fixYear) return sheetYear(cy);
+  const cp = curPeriod(); if (S.decKeep && (cp.y > S.decKeep || cp.m >= 1)){ for (const r of S.fixRev.concat(S.fixCh)) if (r.m) r.m[11] = ""; for (const e of S.settings.envelopes) if (e.m) e.m[11] = null; delete S.decKeep; persist(); }
 }
 function sheetYear(cy){
   openSheet(`<h2>Bonne année ${cy} !</h2>
@@ -2011,7 +2012,8 @@ function sheetYear(cy){
     <p>Avant de les effacer, l'appli <b>archive les chiffres de l'année</b> (revenus, dépenses, épargne, par mois et par catégorie) : tu les retrouveras dans Réglages > Historique.</p>
     <p>Ne changent pas : tes montants habituels, tes budgets habituels, ton journal, ton épargne.</p></div>
     <div class="info"><b>Si tu utilises Excel :</b> 1) exporte ton journal et importe-le dans Excel pour qu'il ait toute l'année ; 2) fais la remise à zéro ICI ; 3) fais ensuite la clôture dans Excel ; 4) ne réimporte rien entre les deux.</div>
-    <div class="btns"><button class="btn" data-act="yr-save" style="flex:1">Sauvegarder puis remettre à zéro</button></div>
+    <p class="small muted">Rien ne bouge pour ${MOIS[11].toLowerCase()} ${cy-1} (encore utile pour ce qui est repris) ni pour ce que tu as déjà préparé pour janvier ${cy}.</p>
+    <div class="btns"><button class="btn" data-act="yr-save" style="flex:1">Sauvegarder (fichier « comptes-en-poches-annee-${cy-1} ») puis remettre à zéro</button></div>
     <div class="btns"><button class="btn ghost" data-act="yr-reset" data-v="${cy}">Remettre à zéro sans sauvegarde</button><button class="btn ghost" data-act="sheetclose">Plus tard</button></div>`);
 }
 function archiveYear(yr){
@@ -2028,17 +2030,24 @@ function archiveYear(yr){
 }
 function yearReset(cy){
   if (S.fixYear !== undefined && S.fixYear < cy) archiveYear(S.fixYear);
-  const filled = r => (r.m || []).some(v => v !== "" && v !== null && v !== undefined);
-  const isPonct = r => r.t === "Ce mois seulement" && !N(r.montant);
+  /* On garde décembre de l'année finie (encore utile pour ce qui est repris en janvier) et ce qui a déjà été saisi pour janvier de la nouvelle année */
+  const J0 = live().map(j => j.date).filter(Boolean).sort()[0] || todayIso(), fresh = J0 >= (cy-1) + "-02-01";
+  const kD = (cy-1)*12 + 11, kJ = cy*12, mk = o => o && (o[kJ] || o[kD]);
+  const keepJ = r => fresh || !!((r.got && r.got[kJ]) || (r.todo && r.todo[kJ]));
+  const keepVal = (r, i) => i === 11 || (i === 0 && keepJ(r));
+  const filled = r => (r.m || []).some((v,i) => v !== "" && v !== null && v !== undefined && !keepVal(r,i));
+  const isPonct = r => r.t === "Ce mois seulement" && !N(r.montant) && !((r.m[11] !== "" && r.m[11] !== undefined) || (keepJ(r) && r.m[0] !== "" && r.m[0] !== undefined));
   const rev0 = S.fixRev.length, ch0 = S.fixCh.length, env0 = S.settings.envelopes.length;
   const ponctRev = S.fixRev.filter(isPonct).length, ponctCh = S.fixCh.filter(isPonct).length;
   S.fixRev = S.fixRev.filter(r => !isPonct(r)); S.fixCh = S.fixCh.filter(r => !isPonct(r));
   const nRev = S.fixRev.filter(filled).length, nCh = S.fixCh.filter(filled).length;
-  for (const r of S.fixRev.concat(S.fixCh)) { r.m = Array(12).fill(""); delete r.got; }
-  S.settings.envelopes = S.settings.envelopes.filter(e => !(!N(e.b) && e.m.some(isNum)));
-  const envDel = env0 - S.settings.envelopes.length, nEnv = S.settings.envelopes.filter(e => e.m.some(isNum)).length;
-  for (const e of S.settings.envelopes) e.m = Array(12).fill(null);
-  S.fixYear = cy;
+  const kk = o => { if (!o) return o; const n = {}; for (const k in o) if (+k >= kD) n[k] = o[k]; return n; };
+  for (const r of S.fixRev.concat(S.fixCh)) { r.m = r.m.map((v,i) => keepVal(r,i) ? v : ""); r.got = kk(r.got); r.todo = kk(r.todo); }
+  const envKeepJ = e => fresh || !!(e.my && e.my[0] === cy), envKept = e => isNum(e.m[11]) || (envKeepJ(e) && isNum(e.m[0]));
+  S.settings.envelopes = S.settings.envelopes.filter(e => !(!N(e.b) && e.m.some(isNum) && !envKept(e)));
+  const envDel = env0 - S.settings.envelopes.length, nEnv = S.settings.envelopes.filter(e => e.m.some((v,i) => isNum(v) && !(i === 11 || (i === 0 && envKeepJ(e))))).length;
+  for (const e of S.settings.envelopes) e.m = e.m.map((v,i) => i === 11 || (i === 0 && envKeepJ(e)) ? v : null);
+  S.fixYear = cy; S.decKeep = cy;
   S.yearRecap = {year:cy, archived:true, at:Date.now(), rev:nRev, ch:nCh, env:nEnv, ponct:ponctRev + ponctCh, envDel, revTot:S.fixRev.length, chTot:S.fixCh.length, envTot:S.settings.envelopes.length, revAvant:rev0, chAvant:ch0, envAvant:env0};
   persist(); render(); sheetRecap();
 }
@@ -2185,7 +2194,7 @@ function closeMonth(){ const r = clRead(), o = closeSim(r.solde, r.ch, r.man), c
   if (pl > 0 && A) mk("Dépense", A, L0, pl);
   const rest = (A && pl > 0) ? su : amt0; if (rest > 0) mk("Versement sur Livret A", "", (A && pl > 0) ? L0 + " (surplus)" : L0, rest);
   for (const l of LL.slice(1)) if (l.v > 0) mk("Versement sur Livret A", "", l.lib || "Virement Livret A", l.v);
-  for (const o of r.ch){ const f = S.fixRev[o.i]; if (Math.abs(o.a - N(f.montant)) < 0.005 && !isNum(f.m[np.m])) f.m[np.m] = "x"; else { f.m[np.m] = o.a; f.got = f.got || {}; f.got[np.y*12+np.m] = true; } }
+  for (const o of r.ch){ const f = S.fixRev[o.i]; f.got = f.got || {}; f.got[np.y*12+np.m] = true; if (Math.abs(o.a - N(f.montant)) < 0.005 && !isNum(f.m[np.m])) f.m[np.m] = "x"; else { f.m[np.m] = o.a; f.got = f.got || {}; f.got[np.y*12+np.m] = true; } }
   S.settings.solde = Math.round((r.solde - amt)*100)/100;
   V.m = np.m; V.y = np.y; persist(); closeSheet(); render(); toast("Mois clôturé · " + MOIS[np.m] + " commence" + (moved ? " · " + moved + " opération(s) reportée(s)" : "")); }
 function undoClose(){ const u = S.lastClose; if (!u) return; S.journal = JSON.parse(u.journal); S.fixRev = JSON.parse(u.fixRev); S.settings.solde = u.solde;
@@ -2339,7 +2348,7 @@ document.addEventListener("click", ev => { if (FUN()){ const c = ev.target.close
     case "cl-del": { const d = b.closest(".cl-l"); if (d) d.remove(); clUpdate(); break; }
     case "cl-undo": undoClose(); break;
     case "hy": V.hy = +b.dataset.v; render(); break;
-    case "yr-save": { const cy = curPeriod().y; saveFile("mes-comptes-sauvegarde.json", JSON.stringify(S,null,1), "application/json").then(ok => { if (ok){ S.lastBackup = Date.now(); yearReset(cy); } }); break; }
+    case "yr-save": { const cy = curPeriod().y; saveFile("comptes-en-poches-annee-" + (cy - 1) + ".json", JSON.stringify(S,null,1), "application/json").then(ok => { if (ok){ S.lastBackup = Date.now(); yearReset(cy); } }); break; }
     case "guide": sheetGuide(); break;
     case "upd-hist": sheetUpdHist(); break;
     case "upd-all": sheetUpdHist(true); break;
@@ -2581,11 +2590,11 @@ document.addEventListener("click", ev => { if (FUN()){ const c = ev.target.close
       let r = ex; if (ex) ex.m[V.m] = v; else { const j = parseInt($("#fm-j").value,10); r = {id:uid(), n, t:"Ce mois seulement", montant:0, jour:(j >= 1 && j <= 31) ? j : null, m:Array(12).fill("")}; r.m[V.m] = v; arr.push(r); }
       const key = V.y*12+V.m; r.todo = r.todo || {}; r.got = r.got || {}; if ($("#fm-done").checked){ delete r.todo[key]; r.got[key] = true; } else { r.todo[key] = true; delete r.got[key]; }
       persist(); closeSheet(); render(); toast((k === "rev" ? "Revenu" : "Charge") + " ajouté pour " + MOIS[V.m].toLowerCase()); break; }
-    case "em-save": { const e = S.settings.envelopes[+b.dataset.i], raw = $("#em-val").value.trim(), v = parseNum(raw); e.m[V.m] = raw === "" || v === null ? null : v; persist(); closeSheet(); render(); toast("Budget de " + MOIS[V.m].toLowerCase() + " enregistré"); break; }
+    case "em-save": { const e = S.settings.envelopes[+b.dataset.i], raw = $("#em-val").value.trim(), v = parseNum(raw); e.m[V.m] = raw === "" || v === null ? null : v; e.my = e.my || {}; e.my[V.m] = V.y; persist(); closeSheet(); render(); toast("Budget de " + MOIS[V.m].toLowerCase() + " enregistré"); break; }
     case "em-reset": { S.settings.envelopes[+b.dataset.i].m[V.m] = null; persist(); closeSheet(); render(); break; }
     case "en-save": { const name = $("#en-name").value.trim(), v = parseNum($("#en-val").value); if (!name) return toast("Donnez un nom"); if (v === null || v < 0) return toast("Saisissez un budget");
       let e = S.settings.envelopes.find(x => x.n.toLowerCase() === name.toLowerCase()); if (!e){ e = {n:name, b:0, m:Array(12).fill(null)}; S.settings.envelopes.push(e); }
-      e.m[V.m] = v; persist(); closeSheet(); render(); toast("Enveloppe " + e.n + " : " + eur(v)); break; }
+      e.m[V.m] = v; e.my = e.my || {}; e.my[V.m] = V.y; persist(); closeSheet(); render(); toast("Enveloppe " + e.n + " : " + eur(v)); break; }
     case "envnew": S.settings.envelopes.push({n:"Nouvelle enveloppe", b:0, m:Array(12).fill(null)}); persist(); render(); break;
     case "envdel": S.settings.envelopes.splice(+b.dataset.i,1); persist(); render(); break;
     case "exp-journal": saveFile("journal_appli.xlsx", buildEchange(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); break;
@@ -2901,6 +2910,10 @@ document.addEventListener("change", ev => { if (ev.target.id === "sch-a" || ev.t
 applyTheme();
 /* ===== Historique des mises à jour ===== */
 const CHANGELOG = [
+ {v:"4.35", d:"Décembre 2026", t:"Nouvelle année sans casse", i:[
+  "Remise à zéro de la nouvelle année : décembre (encore utile pour ce qui est repris) et ce qui est déjà préparé pour janvier (paie reçue en avance, charges, budgets d'enveloppes) sont gardés. Avant, une remise à zéro juste après une clôture anticipée pouvait les effacer.",
+  "La sauvegarde de fin d'année porte le nom de l'année (« comptes-en-poches-annee-2026.json ») ; les sauvegardes normales gardent toujours le même nom, pour pouvoir remplacer l'ancienne.",
+ ]},
  {v:"4.34", d:"Décembre 2026", t:"Charge pour ce mois : à payer", i:[
   "« + Charge / Revenu pour ce mois » : une case « Déjà passé sur mon compte ». Décochée (par défaut), la ligne est « à payer » et compte tout de suite dans le reste à vivre ; avant, sans jour, elle était considérée comme déjà payée et disparaissait.",
   "Toucher le rond d'une ligne « pointé (montant saisi) » la remet « à payer ».",
