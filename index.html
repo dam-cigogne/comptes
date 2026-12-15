@@ -464,16 +464,49 @@ function load(){ try { const t = localStorage.getItem(KEY); if (t) return JSON.p
 let UNDO = [], REDO = [], UNDO_BASE = null, UNDO_LBL = {t:"", at:0}, UNDO_SKIP = false;
 function undoTrack(){ if (!S || DEMO) return; let j; try { j = JSON.stringify(S); } catch(e){ return; }
   if (UNDO_SKIP){ UNDO_SKIP = false; UNDO_BASE = j; return; }
-  if (UNDO_BASE !== null && j !== UNDO_BASE && Date.now() - UNDO_LBL.at < 4000 && UNDO_LBL.t){ const lbl = UNDO_LBL.t, top = UNDO[0];
+  if (UNDO_BASE !== null && j !== UNDO_BASE && Date.now() - UNDO_LBL.at < 4000 && UNDO_LBL.t){ let dd = ""; try { dd = undoDiff(JSON.parse(UNDO_BASE), S); } catch(e){} const lbl = dd || UNDO_LBL.t, top = UNDO[0];
     REDO = [];
-    if (top && top.label === lbl && Date.now() - top.at < 2500) top.at = Date.now(); else { UNDO.unshift({label:lbl, at:Date.now(), data:UNDO_BASE}); if (UNDO.length > 15) UNDO.length = 15; } }
+    if (top && top.label === lbl && Date.now() - top.at < 2500) top.at = Date.now(); else if (top && Date.now() - top.at < 2500 && top.how === UNDO_LBL.t){ top.at = Date.now(); try { top.label = undoDiff(JSON.parse(top.data), S) || top.label; } catch(e){} } else { UNDO.unshift({label:lbl, how:UNDO_LBL.t, at:Date.now(), data:UNDO_BASE}); if (UNDO.length > 15) UNDO.length = 15; } }
   UNDO_BASE = j; undoFab(); }
+/* Décrit en clair ce qui a changé entre deux états (pour la liste Annuler) */
+function undoDiff(A, B){ const out = [], e = v => eur(N(v)), q = t => "« " + String(t || "—").slice(0, 30) + " »", mo = i => MOIS[i] ? MOIS[i].toLowerCase() : "";
+  try {
+    if (A.settings.solde !== B.settings.solde) out.push("Solde du compte : " + (isNum(A.settings.solde) ? e(A.settings.solde) : "vide") + " → " + (isNum(B.settings.solde) ? e(B.settings.solde) : "vide"));
+    if (JSON.stringify(A.cuts || {}) !== JSON.stringify(B.cuts || {})) out.push("Clôture du mois");
+    const jA = new Map((A.journal || []).map(j => [j.id, j])), jB = new Map((B.journal || []).map(j => [j.id, j]));
+    for (const [id, j] of jB){ const o = jA.get(id), lib = q(j.lib || j.cat || j.type);
+      if (!o){ if (!j.del) out.push("Ajout " + lib + " " + e(j.montant)); continue; }
+      if (j.del && !o.del){ out.push("Suppression " + lib); continue; }
+      if (o.pointe !== j.pointe) out.push((j.pointe === "x" ? "Pointé " : "Dépointé ") + lib);
+      else if (JSON.stringify(o) !== JSON.stringify(j)) out.push("Modif " + lib + (N(o.montant) !== N(j.montant) ? " : " + e(o.montant) + " → " + e(j.montant) : "")); }
+    for (const [id, o] of jA) if (!jB.has(id)) out.push("Suppression " + q(o.lib || o.cat));
+    for (const k of ["fixRev", "fixCh"]){ const FA = new Map((A[k] || []).map(r => [r.id, r]));
+      for (const r of (B[k] || [])){ const o = FA.get(r.id); if (!o){ out.push("Nouveau fixe " + q(r.n)); continue; } FA.delete(r.id);
+        if (N(o.montant) !== N(r.montant)) out.push("Fixe " + q(r.n) + " : montant habituel " + e(o.montant) + " → " + e(r.montant));
+        for (let i = 0; i < 12; i++){ const a = o.m[i], b = r.m[i]; if (a === b) continue;
+          if (b === "x") out.push("Pointé " + q(r.n) + " (" + mo(i) + ")"); else if (a === "x" && (b === "" || b == null)) out.push("Dépointé " + q(r.n) + " (" + mo(i) + ")");
+          else out.push(q(r.n) + " " + mo(i) + " : " + (isNum(b) ? e(b) : "montant habituel")); }
+        const ga = JSON.stringify(o.got || {}), gb = JSON.stringify(r.got || {}), ta = JSON.stringify(o.todo || {}), tb = JSON.stringify(r.todo || {});
+        if ((ga !== gb || ta !== tb) && !out.some(x => x.indexOf(q(r.n)) >= 0)) out.push((gb.length > ga.length ? "Pointé " : "Remis à payer ") + q(r.n));
+        if (o.n !== r.n) out.push("Fixe renommé " + q(o.n) + " → " + q(r.n)); }
+      for (const o of FA.values()) out.push("Fixe supprimé " + q(o.n)); }
+    const EA = new Map((A.settings.envelopes || []).map(x => [x.n, x]));
+    for (const x of (B.settings.envelopes || [])){ const o = EA.get(x.n); if (!o){ out.push("Nouvelle enveloppe " + q(x.n)); continue; }
+      if (N(o.b) !== N(x.b)) out.push("Enveloppe " + q(x.n) + " : budget " + e(o.b) + " → " + e(x.b));
+      for (let i = 0; i < 12; i++) if (o.m[i] !== x.m[i]) out.push("Enveloppe " + q(x.n) + " " + mo(i) + " : " + (isNum(x.m[i]) ? e(x.m[i]) : "budget habituel")); }
+    const MA = new Map(((A.epargne || {}).manuel || []).map(m => [m.id, m]));
+    for (const m of ((B.epargne || {}).manuel || [])){ const o = MA.get(m.id); if (!o) out.push("Livret A : " + q(m.lib || m.pq) + " " + e(m.montant)); else if (JSON.stringify(o) !== JSON.stringify(m)) out.push("Livret A modifié : " + q(m.lib || m.pq)); MA.delete(m.id); }
+    for (const o of MA.values()) out.push("Livret A supprimé : " + q(o.lib || o.pq));
+    if (JSON.stringify((A.epargne || {}).poches) !== JSON.stringify((B.epargne || {}).poches)) out.push("Poches modifiées");
+    if (JSON.stringify((A.epargne || {}).futur) !== JSON.stringify((B.epargne || {}).futur)) out.push("FUTUR modifié");
+  } catch(err){}
+  const u = [...new Set(out)]; return u.length ? u.slice(0, 3).join(" · ") + (u.length > 3 ? " (+" + (u.length - 3) + " autres)" : "") : ""; }
 function undoFab(){ let f = document.getElementById("undoFab"); if (!f){ f = document.createElement("button"); f.id = "undoFab"; f.dataset.act = "undoopen"; f.setAttribute("aria-label", "Annuler une manip"); document.body.appendChild(f); }
   f.hidden = !(UNDO.length || REDO.length) || V.wiz; f.innerHTML = `↶<span>${UNDO.length}</span>`; }
 function sheetUndo(){ const hh = d => { const x = new Date(d); return pad(x.getHours()) + "h" + pad(x.getMinutes()); };
   openSheet(`<h2>Annuler</h2><div class="small muted">Tes dernières manips, la plus récente en haut. Touche « Annuler » : celle-ci <b>et toutes celles au-dessus</b> sont défaites. Gardé tant que l'appli reste ouverte (15 au maximum).</div>
     ${REDO.length ? `<div class="small" style="margin-top:8px"><b>Annulé, à rétablir si tu changes d'avis</b></div><div class="rows">${REDO.map((u,i) => `<div class="row"><div class="rowbtn"><div class="t">${esc(u.label)}</div><div class="s">annulé à ${hh(u.at)}${i ? " · rétablit aussi les " + i + " au-dessus" : ""}</div></div><button class="btn sm" data-act="redodo" data-i="${i}">Rétablir</button></div>`).join("")}</div><div class="small muted">Dès que tu refais une nouvelle manip, ces lignes ne peuvent plus être rétablies.</div><div class="small" style="margin-top:8px"><b>Dernières manips</b></div>` : ""}
-    <div class="rows">${UNDO.map((u,i) => `<div class="row"><div class="rowbtn"><div class="t">${esc(u.label)}</div><div class="s">${hh(u.at)}${i ? " · annule aussi les " + i + " au-dessus" : ""}</div></div><button class="btn ghost sm" data-act="undodo" data-i="${i}">Annuler</button></div>`).join("") || '<div class="empty">Rien à annuler.</div>'}</div>
+    <div class="rows">${UNDO.map((u,i) => `<div class="row"><div class="rowbtn"><div class="t">${esc(u.label)}</div><div class="s">${hh(u.at)}${u.how && u.how !== u.label ? " · " + esc(u.how) : ""}${i ? " · annule aussi les " + i + " au-dessus" : ""}</div></div><button class="btn ghost sm" data-act="undodo" data-i="${i}">Annuler</button></div>`).join("") || '<div class="empty">Rien à annuler.</div>'}</div>
     <div class="btns"><button class="btn" data-act="sheetclose" style="flex:1">Fermer</button></div>`); }
 function redoDo(i){ const r = REDO[i]; if (!r) return; const done = REDO.slice(0, i + 1);
   UNDO = done.slice().reverse().map(x => ({label:x.label, at:x.at, data:x.before})).concat(UNDO); S = JSON.parse(r.after); REDO = REDO.slice(i + 1); UNDO_SKIP = true; persist(); closeSheet(); render(); undoFab();
@@ -2955,6 +2988,9 @@ document.addEventListener("change", ev => { if (ev.target.id === "sch-a" || ev.t
 applyTheme();
 /* ===== Historique des mises à jour ===== */
 const CHANGELOG = [
+ {v:"4.39", d:"Décembre 2026", t:"Annuler : plus clair", i:[
+  "La liste du bouton ↶ décrit précisément chaque manip : « Ajout « Pneu » 230,00 € », « Pointé « Salaire » (janvier) », « Solde du compte : 4 291,07 € → 3 928,11 € », « Enveloppe « Courses » janvier : 450,00 € »…",
+ ]},
  {v:"4.38", d:"Décembre 2026", t:"Bouton Annuler", i:[
   "Un bouton rond ↶ en bas à gauche apparaît dès que tu fais une manip : il liste tes 15 dernières manips (avec ce qui a été fait et l'heure) et tu peux revenir en arrière d'une ou plusieurs d'un coup, puis « Rétablir » si tu changes d'avis. L'historique est gardé tant que l'appli reste ouverte.",
  ]},
