@@ -2002,7 +2002,7 @@ function yearCheck(){
   if (!S || V.wiz || !$("#sheetbg").hidden) return;
   const cy = curPeriod().y;
   if (S.fixYear === undefined){ S.fixYear = cy; persist(); return; }
-  if (cy > S.fixYear) return sheetYear(cy);
+  if (cy > S.fixYear){ if (S.yrSnooze && Date.now() - S.yrSnooze < 12*3600e3) return; return sheetYear(cy); }
   const cp = curPeriod(); if (S.decKeep && (cp.y > S.decKeep || cp.m >= 1)){ for (const r of S.fixRev.concat(S.fixCh)) if (r.m) r.m[11] = ""; for (const e of S.settings.envelopes) if (e.m) e.m[11] = null; delete S.decKeep; persist(); }
 }
 function sheetYear(cy){
@@ -2029,28 +2029,31 @@ function archiveYear(yr){
   S.archives.sort((a,b) => b.year - a.year);
 }
 function yearReset(cy){
+  const cpv = curPeriod(), rvAvant = calc(cpv.m, cpv.y).d18;
+  S.yrUndo = JSON.stringify({fixRev:S.fixRev, fixCh:S.fixCh, envelopes:S.settings.envelopes, fixYear:S.fixYear, archives:S.archives || [], decKeep:S.decKeep});
   if (S.fixYear !== undefined && S.fixYear < cy) archiveYear(S.fixYear);
   /* On garde décembre de l'année finie (encore utile pour ce qui est repris en janvier) et ce qui a déjà été saisi pour janvier de la nouvelle année */
   const J0 = live().map(j => j.date).filter(Boolean).sort()[0] || todayIso(), fresh = J0 >= (cy-1) + "-02-01";
   const kD = (cy-1)*12 + 11, kJ = cy*12, mk = o => o && (o[kJ] || o[kD]);
   const keepJ = r => fresh || !!((r.got && r.got[kJ]) || (r.todo && r.todo[kJ]));
-  const keepVal = (r, i) => i === 11 || (i === 0 && keepJ(r));
+  const keepVal = (r, i) => i === 11 || (i === 0 && (keepJ(r) || isNum(r.m[0])));
   const filled = r => (r.m || []).some((v,i) => v !== "" && v !== null && v !== undefined && !keepVal(r,i));
-  const isPonct = r => r.t === "Ce mois seulement" && !N(r.montant) && !((r.m[11] !== "" && r.m[11] !== undefined) || (keepJ(r) && r.m[0] !== "" && r.m[0] !== undefined));
+  const isPonct = r => r.t === "Ce mois seulement" && !N(r.montant) && !((r.m[11] !== "" && r.m[11] !== undefined) || ((keepJ(r) || isNum(r.m[0])) && r.m[0] !== "" && r.m[0] !== undefined));
   const rev0 = S.fixRev.length, ch0 = S.fixCh.length, env0 = S.settings.envelopes.length;
   const ponctRev = S.fixRev.filter(isPonct).length, ponctCh = S.fixCh.filter(isPonct).length;
   S.fixRev = S.fixRev.filter(r => !isPonct(r)); S.fixCh = S.fixCh.filter(r => !isPonct(r));
   const nRev = S.fixRev.filter(filled).length, nCh = S.fixCh.filter(filled).length;
   const kk = o => { if (!o) return o; const n = {}; for (const k in o) if (+k >= kD) n[k] = o[k]; return n; };
   for (const r of S.fixRev.concat(S.fixCh)) { r.m = r.m.map((v,i) => keepVal(r,i) ? v : ""); r.got = kk(r.got); r.todo = kk(r.todo); }
-  const envKeepJ = e => fresh || !!(e.my && e.my[0] === cy), envKept = e => isNum(e.m[11]) || (envKeepJ(e) && isNum(e.m[0]));
+  const envKeepJ = e => true, envKept = e => isNum(e.m[11]) || (envKeepJ(e) && isNum(e.m[0]));
   S.settings.envelopes = S.settings.envelopes.filter(e => !(!N(e.b) && e.m.some(isNum) && !envKept(e)));
   const envDel = env0 - S.settings.envelopes.length, nEnv = S.settings.envelopes.filter(e => e.m.some((v,i) => isNum(v) && !(i === 11 || (i === 0 && envKeepJ(e))))).length;
   for (const e of S.settings.envelopes) e.m = e.m.map((v,i) => i === 11 || (i === 0 && envKeepJ(e)) ? v : null);
   S.fixYear = cy; S.decKeep = cy;
-  S.yearRecap = {year:cy, archived:true, at:Date.now(), rev:nRev, ch:nCh, env:nEnv, ponct:ponctRev + ponctCh, envDel, revTot:S.fixRev.length, chTot:S.fixCh.length, envTot:S.settings.envelopes.length, revAvant:rev0, chAvant:ch0, envAvant:env0};
+  S.yearRecap = {year:cy, archived:true, at:Date.now(), rvAvant, rvApres:calc(cpv.m, cpv.y).d18, rev:nRev, ch:nCh, env:nEnv, ponct:ponctRev + ponctCh, envDel, revTot:S.fixRev.length, chTot:S.fixCh.length, envTot:S.settings.envelopes.length, revAvant:rev0, chAvant:ch0, envAvant:env0};
   persist(); render(); sheetRecap();
 }
+function yearUndo(){ if (!S.yrUndo) return; const u = JSON.parse(S.yrUndo); S.fixRev = u.fixRev; S.fixCh = u.fixCh; S.settings.envelopes = u.envelopes; S.fixYear = u.fixYear; S.archives = u.archives; if (u.decKeep) S.decKeep = u.decKeep; else delete S.decKeep; delete S.yrUndo; delete S.yearRecap; S.yrSnooze = Date.now(); persist(); closeSheet(); render(); toast("Remise à zéro annulée : tout est comme avant"); }
 function sheetRecap(){
   const R = S.yearRecap; if (!R) return;
   const kv = (l,v) => `<div class="kv"><span>${l}</span><span class="num">${v}</span></div>`;
@@ -2058,7 +2061,8 @@ function sheetRecap(){
     <div class="card" style="margin:0">${kv("Revenus fixes remis à zéro", R.rev)}${kv("Charges fixes remises à zéro", R.ch)}${kv("Enveloppes remises à zéro (budgets de mois)", R.env)}${kv("Lignes ponctuelles supprimées", R.ponct)}${kv("Enveloppes supprimées (budget 0)", R.envDel)}</div>
     <div class="card" style="margin:0"><div class="small muted">Il reste maintenant :</div>${kv("Revenus fixes", R.revTot + " (avant : " + R.revAvant + ")")}${kv("Charges fixes", R.chTot + " (avant : " + R.chAvant + ")")}${kv("Enveloppes", R.envTot + " (avant : " + R.envAvant + ")")}</div>
     <div class="small muted">« Remis à zéro » = lignes qui avaient au moins un mois rempli (pointé ou montant saisi). Les montants habituels, le journal et l'épargne n'ont pas changé.</div>
-    <div class="btns"><button class="btn" data-act="sheetclose" style="flex:1">Fermer</button></div>`);
+    ${isNum(R.rvAvant) ? `<div class="card" style="margin:0">${kv("Reste à vivre avant", eur(R.rvAvant))}${kv("Reste à vivre après", eur(R.rvApres))}</div>${Math.abs(R.rvAvant - R.rvApres) > 0.5 ? `<div class="small neg">Le reste à vivre a changé : si ce n'est pas normal, annule la remise à zéro.</div>` : ""}` : ""}
+    <div class="btns"><button class="btn" data-act="sheetclose" style="flex:1">Fermer</button>${S.yrUndo ? `<button class="btn ghost" data-act="yr-undo">Annuler la remise à zéro</button>` : ""}</div>`);
 }
 
 /* ============ Historique des années (archives) ============ */
@@ -2339,6 +2343,7 @@ document.addEventListener("click", ev => { if (FUN()){ const c = ev.target.close
     case "tab": V.webMsg = ""; if (V.tab === "add") collectDraft(); if (b.dataset.v === "add" && V.tab !== "add"){ V.editId = null; V.draft = null; } V.tab = b.dataset.v; render(); break;
     case "help": sheetHelp(b.dataset.v); break;
     case "yr-reset": yearReset(+b.dataset.v); break;
+    case "yr-undo": yearUndo(); break;
     case "recap": sheetRecap(); break;
     case "lvadj": sheetAdjust(); break;
     case "adj-go": adjGo(); break;
@@ -2910,6 +2915,10 @@ document.addEventListener("change", ev => { if (ev.target.id === "sch-a" || ev.t
 applyTheme();
 /* ===== Historique des mises à jour ===== */
 const CHANGELOG = [
+ {v:"4.36", d:"Décembre 2026", t:"Remise à zéro de l'année : plus sûre", i:[
+  "Les montants déjà saisis pour janvier (charges, paie, budgets d'enveloppes préparés à l'avance) sont gardés à la remise à zéro.",
+  "Après la remise à zéro, le récapitulatif montre le reste à vivre avant / après et propose « Annuler la remise à zéro ».",
+ ]},
  {v:"4.35", d:"Décembre 2026", t:"Nouvelle année sans casse", i:[
   "Remise à zéro de la nouvelle année : décembre (encore utile pour ce qui est repris) et ce qui est déjà préparé pour janvier (paie reçue en avance, charges, budgets d'enveloppes) sont gardés. Avant, une remise à zéro juste après une clôture anticipée pouvait les effacer.",
   "La sauvegarde de fin d'année porte le nom de l'année (« comptes-en-poches-annee-2026.json ») ; les sauvegardes normales gardent toujours le même nom, pour pouvoir remplacer l'ancienne.",
