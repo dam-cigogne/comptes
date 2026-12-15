@@ -92,6 +92,7 @@ button{cursor:pointer}
 .small{font-size:13px}
 
 .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+details.lvg{border-top:1px solid var(--line);padding:4px 0}details.lvg>summary{display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;padding:10px 2px;list-style:none}details.lvg>summary::-webkit-details-marker{display:none}details.lvg>summary::before{content:"›";display:inline-block;margin-right:6px;transition:transform .2s;opacity:.6}details.lvg[open]>summary::before{transform:rotate(90deg)}
 .ptbtn{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin:0 0 12px;padding:13px 16px;border-radius:18px;border:1.5px solid rgba(245,158,11,.5);background:rgba(245,158,11,.14);color:inherit;font:inherit;font-weight:700;font-size:15px;cursor:pointer}.ptbtn b{min-width:28px;text-align:center;padding:3px 9px;border-radius:99px;background:#f59e0b;color:#fff;font-size:14px}.cl-l{display:grid;grid-template-columns:1fr 110px 34px;gap:6px;margin:6px 0;align-items:center}.cl-l input{width:100%;min-width:0;padding:10px;border-radius:12px;border:1.5px solid var(--line);background:var(--card,transparent);color:inherit;font:inherit}.cl-l .cl-v{text-align:right}.cl-x{border:0;background:transparent;color:inherit;font-size:16px;cursor:pointer;opacity:.6}
 .ptbtn.clo{border-color:rgba(99,102,241,.5);background:rgba(99,102,241,.13)}.ptbtn.ok{border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.12);font-weight:600;font-size:14px}.ptbtn:active{transform:scale(.98)}
 .rvbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding:6px 14px;border-radius:99px;font-size:13.5px;font-weight:600;background:rgba(16,185,129,.16);color:var(--ink)}.rvbar b{font-size:16px;font-weight:800;color:#0b7a55}.rvbar.neg{background:rgba(220,38,38,.14)}.rvbar.neg b{color:#c0392b}
@@ -1490,6 +1491,14 @@ function sheetObj(id){ if (!Array.isArray(S.objectifs)) S.objectifs = []; const 
     <label class="f">Déjà mis de côté (€) si pas de poche<input id="ob-a" inputmode="decimal" value="${sv(o.acquis)}"></label>
     <div class="small muted">Avec une poche, la jauge suit automatiquement l'argent réservé dedans.</div>
     <div class="btns"><button class="btn" data-act="ob-save" data-id="${id||""}" style="flex:1">Enregistrer</button>${id ? `<button class="btn danger" data-act="ob-del" data-id="${id}">Supprimer</button>` : ""}<button class="btn ghost" data-act="sheetclose">Fermer</button></div>`); }
+function lvMoveRow(m){ return `<div class="row"><button class="rowbtn" ${m.kind === "S" ? `data-act="lvedit" data-id="${m.id}"` : m.kind === "J" ? `data-act="jedit" data-id="${m.id}"` : "disabled"}><div class="t">${esc(m.lib || m.org)}</div><div class="s">${frDate(m.date)} · ${esc(m.org)}</div>${m.note ? `<div class="s" style="font-style:italic">📝 ${esc(m.note)}</div>` : ""}</button>
+      <div class="amt num ${m.vers ? "pos" : "neg"}">${m.vers ? "+ " + eur(m.vers) : "− " + eur(m.ret)}</div></div>`; }
+/* Mouvements du Livret A rangés par mois : le plus récent ouvert, les autres pliés */
+function lvGroups(moves){ const G = [];
+  for (const m of moves){ const k = String(m.date || "").slice(0,7); let g = G.find(x => x.k === k); if (!g){ g = {k, L:[], v:0, r:0}; G.push(g); } g.L.push(m); g.v += m.vers; g.r += m.ret; }
+  G.sort((a,b) => b.k.localeCompare(a.k));
+  return G.map((g,i) => { const y = +g.k.slice(0,4), mo = +g.k.slice(5,7) - 1, nm = isFinite(mo) && mo >= 0 ? MOIS[mo] + " " + y : "Sans date";
+    return `<details class="lvg"${i === 0 ? " open" : ""}><summary><span><b>${nm}</b> <span class="muted small">· ${g.L.length} mouvement${g.L.length > 1 ? "s" : ""}</span></span><span class="small"><span class="pos num">+ ${eur(g.v)}</span>${g.r ? ` <span class="neg num">− ${eur(g.r)}</span>` : ""}</span></summary><div class="rows">${g.L.map(lvMoveRow).join("")}</div></details>`; }).join(""); }
 function viewSav(){
   const L = livretCalc(), e = S.epargne;
   const moves = L.moves.slice().sort((a,b) => b.date.localeCompare(a.date)).slice(0,30);
@@ -1511,8 +1520,7 @@ function viewSav(){
     <div class="small muted">« Livret A vraiment à moi » ne bouge que quand une ligne FUTUR est cochée « fait ». Tant qu'elle ne l'est pas, elle ne change que « Épargne prévue ». Départ : ${eur(S.settings.livretDepart)}${e.dateDepart ? " au " + e.dateDepart.slice(8,10) + "/" + e.dateDepart.slice(5,7) + "/" + e.dateDepart.slice(0,4) : ""}. Les mouvements pointés du journal après cette date s'ajoutent automatiquement.</div></div>
   <div class="card"><div class="top"><h2>Mouvements du Livret A</h2><button class="btn sm" data-act="lvnew">Ajouter</button></div>
     <div class="btns" style="margin:0 0 8px"><button class="btn ghost sm" data-act="lvadj">⚖ Réajuster avec le solde réel</button></div>
-    <div class="rows">${moves.length ? moves.map(m => `<div class="row"><button class="rowbtn" ${m.kind === "S" ? `data-act="lvedit" data-id="${m.id}"` : m.kind === "J" ? `data-act="jedit" data-id="${m.id}"` : "disabled"}><div class="t">${esc(m.lib || m.org)}</div><div class="s">${frDate(m.date)} · ${esc(m.org)}</div>${m.note ? `<div class="s" style="font-style:italic">📝 ${esc(m.note)}</div>` : ""}</button>
-      <div class="amt num ${m.vers ? "pos" : "neg"}">${m.vers ? "+ " + eur(m.vers) : "− " + eur(m.ret)}</div></div>`).join("") : '<div class="empty">Aucun mouvement.</div>'}</div></div>`,
+    ${moves.length ? lvGroups(moves) : '<div class="rows"><div class="empty">Aucun mouvement.</div></div>'}</div>`,
   poc:`  <div class="card"><div class="top"><h2>Poches (argent qui n'est pas à moi)</h2><button class="btn sm" data-act="pochenew">Ajouter</button></div>
     <div class="rows">${L.poches.length ? L.poches.map(p => `<div class="row"><button class="rowbtn" data-act="pocheedit" data-id="${p.id}"><div class="t">${esc(p.n)}</div>${p.lines.length > 1 || (p.lines.length === 1 && p.lines[0].lib !== "Mis de côté") ? `<div class="s">${p.lines.map(l => esc(l.lib || "—") + " " + eur(N(l.v))).join(" · ")}</div>` : ""}<div class="s">mis de côté ${eur(p.mis)} · utilisé ${eur(p.util)}${p.hist.length ? " · détail ›" : ""}</div></button><div class="amt num">${eur(p.reste)}</div></div>`).join("") : '<div class="empty">Aucune poche.</div>'}</div></div>
   ${objHtml(L)}`,
@@ -2915,6 +2923,9 @@ document.addEventListener("change", ev => { if (ev.target.id === "sch-a" || ev.t
 applyTheme();
 /* ===== Historique des mises à jour ===== */
 const CHANGELOG = [
+ {v:"4.37", d:"Décembre 2026", t:"Livret A rangé par mois", i:[
+  "Les mouvements du Livret A sont rangés par mois : le mois le plus récent est ouvert, les autres sont pliés avec leur total. Touche un mois pour le déplier.",
+ ]},
  {v:"4.36", d:"Décembre 2026", t:"Remise à zéro de l'année : plus sûre", i:[
   "Les montants déjà saisis pour janvier (charges, paie, budgets d'enveloppes préparés à l'avance) sont gardés à la remise à zéro.",
   "Après la remise à zéro, le récapitulatif montre le reste à vivre avant / après et propose « Annuler la remise à zéro ».",
