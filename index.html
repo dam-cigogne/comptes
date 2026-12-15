@@ -601,7 +601,7 @@ const curPeriod = () => periodOf(todayIso());
 /* Fixe lié à une poche du Livret A : pointer le fixe = versement dans la poche */
 function fixPt(k, r, mi, y, on){ const c = r.m[mi], key = y*12+mi, st = fixState(r, mi, y), amt = st.amt;
   if (on){ if (isNum(c)){ r.got = r.got || {}; r.got[key] = true; } else r.m[mi] = "x"; }
-  else { if (r.got && r.got[key]) delete r.got[key]; else r.m[mi] = ""; }
+  else { if (r.got && r.got[key]) delete r.got[key]; else if (isNum(c)){ r.todo = r.todo || {}; r.todo[key] = true; } else r.m[mi] = ""; }
   if (k !== "ch" || !r.poche) return;
   const fx = r.id + ":" + key, M = S.epargne.manuel, ex = M.find(m => m.fx === fx && !m.del);
   if (on && !ex && amt > 0){ const dp = r.jour ? fixDate(r.jour, mi, y) : new Date(); const iso = dp.getFullYear() + "-" + pad(dp.getMonth()+1) + "-" + pad(dp.getDate());
@@ -623,7 +623,8 @@ function fixCalc(rows,m,y){
     prevu += isNum(c) ? c : d;
     const fut = r.jour ? fixDate(r.jour,m,y) > today : false;
     const got = r.got && r.got[y*12+m];
-    if (c === "x") passe += d; else if (isNum(c) && (!fut || got)) passe += c;
+    const todo = r.todo && r.todo[y*12+m];
+    if (c === "x") passe += d; else if (isNum(c) && (got || (!fut && !todo))) passe += c;
   }
   return {prevu, passe};
 }
@@ -632,6 +633,7 @@ function fixState(r,m,y){
   const dp = r.jour ? fixDate(r.jour,m,y) : null;
   if (c === "x") return {k:"ok", t:"pointé", amt:N(r.montant)};
   if (isNum(c) && r.got && r.got[y*12+m]) return {k:"ok", t:S.fixRev.includes(r) ? "reçu (montant réel)" : "pointé (montant saisi)", amt:c};
+  if (isNum(c) && r.todo && r.todo[y*12+m]) return dp && dp < today ? {k:"late", t:"à pointer (montant saisi)", amt:c} : {k:"wait", t:S.fixRev.includes(r) ? "à recevoir (montant saisi)" : "à payer (montant saisi)", amt:c};
   if (isNum(c)) return dp && dp > today ? {k:"wait", t:"à venir (montant saisi)", amt:c} : {k:"ok", t:"pointé (montant saisi)", amt:c};
   if (!dp) return {k:"wait", t:"à venir", amt:N(r.montant)};
   return dp < today ? {k:"late", t:"à pointer", amt:N(r.montant)} : {k:"wait", t:"à venir", amt:N(r.montant)};
@@ -2196,7 +2198,8 @@ function sheetFixMonthNew(k){
     <label class="f">Nom<input id="fm-n" placeholder="${rev ? "Ex. Prime" : "Ex. Réparation voiture"}"></label>
     <div class="grid2"><label class="f">Montant de ce mois (€)<input id="fm-m" inputmode="decimal"></label>
     <label class="f">Jour (facultatif)<input id="fm-j" inputmode="numeric" placeholder="1-31"></label></div>
-    <div class="small muted">Si le jour est passé (ou vide), la ligne compte tout de suite comme ${rev ? "reçue" : "payée"} ; si le jour est à venir, elle est « à venir ».</div>
+    <label class="chkl2" style="margin:8px 0"><input type="checkbox" id="fm-done"> Déjà ${rev ? "reçu" : "passée"} sur mon compte</label>
+    <div class="small muted">Laisse décoché si ${rev ? "l'argent n'est pas encore arrivé" : "ce n'est pas encore débité"} : la ligne est « ${rev ? "à recevoir" : "à payer"} » et ${rev ? "s'ajoute au" : "est retirée du"} reste à vivre. Touche son rond quand c'est passé.</div>
     <div class="btns"><button class="btn" data-act="fmn-save" data-k="${k}" style="flex:1">Ajouter</button><button class="btn ghost" data-act="sheetclose">Fermer</button></div>`);
 }
 function sheetFix(k,id){
@@ -2359,7 +2362,7 @@ document.addEventListener("click", ev => { if (FUN()){ const c = ev.target.close
     case "svtab": V.sav = b.dataset.v; lsSet("mc-sav", V.sav); render(); window.scrollTo(0, 0); break;
     case "mview": V.mv = b.dataset.v; lsSet("mc-mview", V.mv); render(); break;
     case "hidepast": V.hidePast = !V.hidePast; render(); break;
-    case "fixtoggle": { const r = findFix(k,id), hp = b.dataset.pm !== undefined, mi = hp ? +b.dataset.pm : V.m, y = hp && b.dataset.py ? +b.dataset.py : V.y; fixPt(k, r, mi, y, !(r.m[mi] === "x" || (r.got && r.got[y*12+mi]))); persist(); render(); break; }
+    case "fixtoggle": { const r = findFix(k,id), hp = b.dataset.pm !== undefined, mi = hp ? +b.dataset.pm : V.m, y = hp && b.dataset.py ? +b.dataset.py : V.y; fixPt(k, r, mi, y, !(r.m[mi] === "x" || (r.got && r.got[y*12+mi]) || (isNum(r.m[mi]) && fixState(r, mi, y).k === "ok"))); persist(); render(); break; }
     case "fixmonth": V.fmdel = null; sheetMonth(k,id); break;
     case "sm-delask": V.fmdel = id; sheetMonth(k,id); break;
     case "sm-del": { const arr = k === "rev" ? S.fixRev : S.fixCh; const ix = arr.findIndex(r => r.id === id); if (ix >= 0) arr.splice(ix,1); V.fmdel = null; persist(); closeSheet(); render(); toast("Ligne supprimée"); break; }
@@ -2575,7 +2578,8 @@ document.addEventListener("click", ev => { if (FUN()){ const c = ev.target.close
     case "fixmonthnew": sheetFixMonthNew(k); break;
     case "fmn-save": { const n = $("#fm-n").value.trim(), v = parseNum($("#fm-m").value); if (!n) return toast("Donnez un nom"); if (v === null) return toast("Saisissez un montant");
       const arr = k === "rev" ? S.fixRev : S.fixCh; const ex = arr.find(r => r.n.trim().toLowerCase() === n.toLowerCase());
-      if (ex) ex.m[V.m] = v; else { const j = parseInt($("#fm-j").value,10); const r = {id:uid(), n, t:"Ce mois seulement", montant:0, jour:(j >= 1 && j <= 31) ? j : null, m:Array(12).fill("")}; r.m[V.m] = v; arr.push(r); }
+      let r = ex; if (ex) ex.m[V.m] = v; else { const j = parseInt($("#fm-j").value,10); r = {id:uid(), n, t:"Ce mois seulement", montant:0, jour:(j >= 1 && j <= 31) ? j : null, m:Array(12).fill("")}; r.m[V.m] = v; arr.push(r); }
+      const key = V.y*12+V.m; r.todo = r.todo || {}; r.got = r.got || {}; if ($("#fm-done").checked){ delete r.todo[key]; r.got[key] = true; } else { r.todo[key] = true; delete r.got[key]; }
       persist(); closeSheet(); render(); toast((k === "rev" ? "Revenu" : "Charge") + " ajouté pour " + MOIS[V.m].toLowerCase()); break; }
     case "em-save": { const e = S.settings.envelopes[+b.dataset.i], raw = $("#em-val").value.trim(), v = parseNum(raw); e.m[V.m] = raw === "" || v === null ? null : v; persist(); closeSheet(); render(); toast("Budget de " + MOIS[V.m].toLowerCase() + " enregistré"); break; }
     case "em-reset": { S.settings.envelopes[+b.dataset.i].m[V.m] = null; persist(); closeSheet(); render(); break; }
@@ -2897,6 +2901,10 @@ document.addEventListener("change", ev => { if (ev.target.id === "sch-a" || ev.t
 applyTheme();
 /* ===== Historique des mises à jour ===== */
 const CHANGELOG = [
+ {v:"4.34", d:"Décembre 2026", t:"Charge pour ce mois : à payer", i:[
+  "« + Charge / Revenu pour ce mois » : une case « Déjà passé sur mon compte ». Décochée (par défaut), la ligne est « à payer » et compte tout de suite dans le reste à vivre ; avant, sans jour, elle était considérée comme déjà payée et disparaissait.",
+  "Toucher le rond d'une ligne « pointé (montant saisi) » la remet « à payer ».",
+ ]},
  {v:"4.33", d:"Décembre 2026", t:"Clôture plus claire", i:[
   "Dans la clôture, la case « Autre revenu déjà reçu » est sous la liste des revenus, et si tu y tapes le montant d'une paie de la liste, l'appli coche la paie à la place (sinon elle restait « à venir » et comptait deux fois).",
  ]},
