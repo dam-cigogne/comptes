@@ -745,23 +745,25 @@ function livretCalc(){
     moves.push({id:m.id, kind:"S", date:m.date || todayIso(), lib:m.lib, vers:vers ? N(m.montant) : 0, ret:vers ? 0 : N(m.montant),
       org:/^Ajustement/.test(pq) ? "Ajustement" : vers ? (acn ? "Depuis " + acn : "Versement") : pq === "Grosse dépense" ? "Grosse dépense" : /^Transfert/.test(pq) ? "Vers " + (acn || "un autre compte") : "Poche " + pq + (acn ? " → " + acn : "")}); }
   for (const j of live()){
-    if (j.pointe !== "x" || !(j.date > dep)) continue;
+    if (!(j.date > dep)) continue;
     const env = j.type === "Dépense" && (j.cat === e.envA || (e.envB && j.cat === e.envB) || j.cat === "Envois LIVRET A");
     const v = env || j.type === "Versement sur Livret A", r = j.type === "Retrait du Livret A";
     if (!v && !r) continue;
+    /* Virement direct Livret A <-> compte courant : il touche le Livret A tout de suite, même pas encore pointé sur le compte courant */
+    if (j.pointe !== "x" && env) continue;
     moves.push({id:j.id, kind:"J", note:j.note, date:j.date, lib:j.lib, vers:v ? N(j.montant) : 0, ret:r ? N(j.montant) : 0,
-      org:env ? (j.cat === "Envois LIVRET A" ? "Envoi depuis Mois" : "Enveloppe " + j.cat) : r ? "Vers compte courant" : "Depuis compte courant"}); }
+      org:env ? (j.cat === "Envois LIVRET A" ? "Envoi depuis Mois" : "Enveloppe " + j.cat) : ((r ? "Vers compte courant" : "Depuis compte courant")) + (j.pointe !== "x" ? " · pas encore pointé" : "")}); }
   for (const f of e.futur){ if (f.fait === "x" && (N(f.sortie) || N(f.entree)))
     moves.push({id:f.id, kind:"F", date:f.date || todayIso(), lib:f.lib, vers:N(f.entree), ret:N(f.sortie), org:"FUTUR"}); }
   const solde = N(S.settings.livretDepart) + moves.reduce((a,m) => a + m.vers - m.ret, 0);
   const poches = e.poches.filter(p => p.n).map(p => {
     const mis = N(p.f) + live().filter(j => j.type === "Dépense" && j.cat === "Envois LIVRET A" && low(j.lib) === low(p.n) && j.pointe === "x" && j.date > dep).reduce((a,j) => a + N(j.montant), 0)
-      + live().filter(j => j.type === "Versement sur Livret A" && low(j.poche) === low(p.n) && j.pointe === "x" && j.date > dep).reduce((a,j) => a + N(j.montant), 0)
+      + live().filter(j => j.type === "Versement sur Livret A" && low(j.poche) === low(p.n) && j.date > dep).reduce((a,j) => a + N(j.montant), 0)
       + manuel.filter(m => isV(m) && low(m.poche) === low(p.n)).reduce((a,m) => a + N(m.montant), 0);
     const util = manuel.filter(m => low(m.pq) === low(p.n)).reduce((a,m) => a + N(m.montant), 0)
-      + live().filter(j => j.type === "Retrait du Livret A" && low(j.poche) === low(p.n) && j.pointe === "x" && j.date > dep).reduce((a,j) => a + N(j.montant), 0);
+      + live().filter(j => j.type === "Retrait du Livret A" && low(j.poche) === low(p.n) && j.date > dep).reduce((a,j) => a + N(j.montant), 0);
     const hist = [];
-    for (const j of live()) if (j.pointe === "x" && j.date > dep){
+    for (const j of live()) if (j.date > dep && (j.pointe === "x" || j.type !== "Dépense")){
       if (j.type === "Dépense" && j.cat === "Envois LIVRET A" && low(j.lib) === low(p.n)) hist.push({date:j.date, lib:j.note || j.lib, m:N(j.montant)});
       else if (j.type === "Versement sur Livret A" && low(j.poche) === low(p.n)) hist.push({date:j.date, lib:j.lib, m:N(j.montant)});
       else if (j.type === "Retrait du Livret A" && low(j.poche) === low(p.n)) hist.push({date:j.date, lib:j.lib, m:-N(j.montant)}); }
@@ -2988,6 +2990,9 @@ document.addEventListener("change", ev => { if (ev.target.id === "sch-a" || ev.t
 applyTheme();
 /* ===== Historique des mises à jour ===== */
 const CHANGELOG = [
+ {v:"4.40", d:"Décembre 2026", t:"Retrait du Livret A visible tout de suite", i:[
+  "Un retrait du Livret A vers le compte courant (ou un versement du compte courant vers le Livret A) apparaît tout de suite dans les mouvements du Livret A et dans son solde, même avant de le pointer sur le compte courant. Tant qu'il n'est pas pointé, la ligne porte « pas encore pointé ».",
+ ]},
  {v:"4.39", d:"Décembre 2026", t:"Annuler : plus clair", i:[
   "La liste du bouton ↶ décrit précisément chaque manip : « Ajout « Pneu » 230,00 € », « Pointé « Salaire » (janvier) », « Solde du compte : 4 291,07 € → 3 928,11 € », « Enveloppe « Courses » janvier : 450,00 € »…",
  ]},
