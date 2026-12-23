@@ -1617,30 +1617,40 @@ function sheetGap(){ openSheet(`<h2>🔍 Trouver un écart</h2><div class="small
 function gapRun(){ const el = $("#gap-r"), inp = $("#gap-b"); if (!el || !inp) return; const bank = parseNum(inp.value); if (bank === null){ el.innerHTML = '<div class="small neg">Tape un montant.</div>'; return; } lsSet("mc-gapb", inp.value);
   const kv = (l, v) => `<div class="kv"><span>${l}</span><span class="num">${v}</span></div>`;
   const L = livretCalc(), app = L.solde, gap = Math.round((bank - app)*100)/100, ag = Math.abs(gap), eq = v => Math.abs(Math.abs(v) - ag) < 0.005, out = [];
-  const head = `<div class="card" style="margin:10px 0 0">${kv("Banque", eur(bank))}${kv("Appli", eur(app))}${kv(gap > 0 ? "La banque a en plus" : gap < 0 ? "L'appli a en plus" : "Écart", `<b class="${ag < 0.005 ? "pos" : "neg"}">${eur(ag)}</b>`)}</div>`;
+  const head = `<div class="card" style="margin:10px 0 0">${kv("Ta banque", eur(bank))}${kv("L'appli", eur(app))}${kv("Écart", `<b class="${ag < 0.005 ? "pos" : "neg"}">${eur(ag)}</b>`)}</div>`;
   if (ag < 0.005){ el.innerHTML = head + '<div class="small pos" style="margin-top:8px">✅ Pas d\'écart, tout est juste.</div>'; return; }
-  const add = (t, items) => { if (items.length) out.push(`<div class="small" style="margin-top:10px"><b>${t}</b></div><div class="rows">${items.join("")}</div>`); };
-  const row = (lib, sub, amt, btn) => `<div class="row"><div class="rowbtn"><div class="t">${esc(lib)}</div><div class="s">${sub}</div></div><div class="amt num">${amt}</div>${btn || ""}</div>`;
-  /* 1. Envois pas encore pointés */
-  const pend = L.moves.filter(m => m.pend), pendT = pend.reduce((a,m) => a + m.pend, 0);
-  add(gap > 0 ? "Envois vers le Livret A pas encore pointés (pas comptés par l'appli)" + (Math.abs(pendT - gap) < 0.005 ? " — ✅ leur total explique tout l'écart" : "") : "", gap > 0 ? pend.map(m => row(m.lib, frDate(m.date) + " · " + esc(m.org) + (eq(m.pend) ? " · <b>même montant que l'écart</b>" : ""), "+ " + eur(m.pend), `<button class="btn sm" data-act="gappt" data-id="${m.id}">Pointer</button>`)) : []);
-  /* 2. FUTUR pas encore fait */
-  const fu = (S.epargne.futur || []).filter(f => f.fait !== "x" && (N(f.entree) || N(f.sortie))).filter(f => gap > 0 ? N(f.entree) : N(f.sortie));
-  add("Lignes FUTUR pas encore cochées « fait »", fu.map(f => row(f.lib || "FUTUR", (f.date ? frDate(f.date) : "") + (eq(N(f.entree) || N(f.sortie)) ? " · <b>même montant que l'écart</b>" : ""), (N(f.entree) ? "+ " + eur(f.entree) : "− " + eur(f.sortie)))));
-  /* 3. Mouvements du même montant (oublié côté banque, ou en double) */
-  const mv = L.moves.filter(m => !m.pend), same = mv.filter(m => eq(m.vers || m.ret));
-  add("Mouvements du même montant que l'écart (en double, ou pas passé à la banque ?)", same.map(m => row(m.lib || m.org, frDate(m.date) + " · " + esc(m.org), m.vers ? "+ " + eur(m.vers) : "− " + eur(m.ret))));
-  /* 4. Doublons */
-  const dup = []; mv.forEach((m,i) => mv.slice(i+1).forEach(n => { if (m.date === n.date && Math.abs((m.vers - m.ret) - (n.vers - n.ret)) < 0.005) dup.push(m); }));
-  add("Lignes en double possibles (même jour, même montant)", dup.map(m => row(m.lib || m.org, frDate(m.date) + " · " + esc(m.org), m.vers ? "+ " + eur(m.vers) : "− " + eur(m.ret))));
-  /* 5. Deux mouvements dont la somme fait l'écart */
-  const rec = mv.filter(m => m.date >= isoAdd(todayIso(), -120)), pairs = [];
-  for (let i = 0; i < rec.length && pairs.length < 6; i++) for (let k = i+1; k < rec.length && pairs.length < 6; k++){ const a = rec[i].vers || rec[i].ret, c = rec[k].vers || rec[k].ret; if (Math.abs(a + c - ag) < 0.005) pairs.push(row((rec[i].lib || rec[i].org) + " + " + (rec[k].lib || rec[k].org), frDate(rec[i].date) + " et " + frDate(rec[k].date), eur(a) + " + " + eur(c))); }
-  add("Deux mouvements dont la somme fait l'écart", pairs);
-  if (!out.length) out.push(`<div class="small muted" style="margin-top:10px">Rien ne correspond exactement. Pistes : des intérêts du Livret A (souvent fin décembre), un virement fait à la banque mais pas noté dans l'appli, ou un mouvement noté dans l'appli mais pas fait. Compare les derniers mouvements ci-dessous avec ceux de ta banque.</div>`);
-  out.push(`<div class="small" style="margin-top:12px"><b>Derniers mouvements comptés par l'appli</b></div><div class="rows">${mv.slice().sort((a,b) => b.date.localeCompare(a.date)).slice(0,10).map(m => row(m.lib || m.org, frDate(m.date) + " · " + esc(m.org), m.vers ? "+ " + eur(m.vers) : "− " + eur(m.ret))).join("")}</div>`);
-  out.push(`<div class="small muted" style="margin-top:8px">Si tu ne trouves pas, « Réajuster avec le solde réel » ajoute une ligne d'ajustement pour la différence.</div>`);
-  el.innerHTML = head + out.join(""); }
+  const intro = gap < 0 ? `<div class="info" style="margin-top:10px">L'appli compte <b>${eur(ag)} de trop</b>. Cherche une ligne <b>notée dans l'appli qui n'a jamais eu lieu à la banque</b> (à supprimer), ou une <b>sortie faite à la banque mais pas notée</b> dans l'appli.</div>`
+    : `<div class="info" style="margin-top:10px">L'appli compte <b>${eur(ag)} de moins</b> que ta banque. Cherche un <b>versement fait à la banque mais pas noté</b> (ou pas pointé) dans l'appli, ou une ligne de sortie notée en trop.</div>`;
+  const mvLib = m => m.lib || m.org, man = id => (S.epargne.manuel || []).find(x => x.id === id);
+  const sgn = m => m.vers ? "+ " + eur(m.vers) : "− " + eur(m.ret);
+  const card = (title, why, lines, btns) => `<div class="card" style="margin:10px 0 0;padding:12px 14px"><div><b>${title}</b></div>${lines}<div class="small" style="margin:6px 0">${why}</div><div class="btns" style="margin:0;flex-wrap:wrap">${btns}</div></div>`;
+  const line = (lib, sub, amt) => `<div class="row" style="padding:6px 0"><div class="rowbtn"><div class="t">${esc(lib)}</div><div class="s">${sub}</div></div><div class="amt num">${amt}</div></div>`;
+  const openBtn = m => m.kind === "S" ? `<button class="btn ghost sm" data-act="lvedit" data-id="${m.id}">Voir / modifier</button>` : m.kind === "J" ? `<button class="btn ghost sm" data-act="jedit" data-id="${m.id}">Voir / modifier</button>` : "";
+  const delBtn = m => m.kind === "S" || m.kind === "J" ? `<button class="btn sm" data-act="gapdel" data-k="${m.kind}" data-id="${m.id}">Supprimer cette ligne</button>` : "";
+  const mv = L.moves.filter(m => !m.pend), shown = new Set();
+  /* 1. Une ligne du même montant */
+  for (const m of mv.filter(m => eq(m.vers || m.ret) && ((gap < 0) === !!m.vers))){
+    shown.add(m.id); const mm = m.kind === "S" ? man(m.id) : null;
+    const why = mm && mm.fx ? `Cette ligne a été ajoutée <b>automatiquement</b> quand tu as pointé le fixe « ${esc(String(m.lib).replace(/ \(fixe.*$/, ""))} » lié à une poche. Si tu n'as <b>pas vraiment viré</b> cet argent vers le Livret A ce mois-là, supprime-la : l'écart disparaît.`
+      : gap < 0 ? `Elle fait exactement le montant de l'écart. Si ce versement <b>n'est jamais arrivé</b> sur ton Livret A à la banque (ou s'il est en double), supprime-la.`
+      : `Elle fait exactement le montant de l'écart. Si cette sortie <b>n'a pas eu lieu</b> à la banque, supprime-la.`;
+    out.push(card("👉 Piste la plus probable : même montant que l'écart", why, line(mvLib(m), frDate(m.date) + " · " + esc(m.org), sgn(m)), delBtn(m) + openBtn(m))); }
+  /* 2. Envois pas encore pointés */
+  const pend = L.moves.filter(m => m.pend);
+  if (gap > 0) for (const m of pend) out.push(card(eq(m.pend) ? "👉 Piste la plus probable : envoi pas encore pointé" : "Envoi pas encore pointé", `Cet envoi n'est pas encore compté par l'appli. Si l'argent est <b>bien arrivé</b> sur le Livret A, pointe-le.`, line(m.lib, frDate(m.date) + " · " + esc(m.org), "+ " + eur(m.pend)), `<button class="btn sm" data-act="gappt" data-id="${m.id}">Pointer</button>`));
+  /* 3. Doublons */
+  const dupPairs = []; mv.forEach((m,i) => mv.slice(i+1).forEach(n => { if (m.date === n.date && Math.abs((m.vers - m.ret) - (n.vers - n.ret)) < 0.005) dupPairs.push([m, n]); }));
+  for (const [m, n] of dupPairs) out.push(card("Deux lignes identiques (même jour, même montant)", `Si tu n'as fait <b>qu'une seule fois</b> ce mouvement à la banque, supprime la seconde : l'écart bouge de ${eur(Math.abs(m.vers - m.ret))}.${Math.abs(Math.abs(m.vers - m.ret) - ag) < 0.005 ? " <b>C'est exactement l'écart.</b>" : ""}`, line(mvLib(m), frDate(m.date) + " · " + esc(m.org), sgn(m)) + line(mvLib(n), frDate(n.date) + " · " + esc(n.org), sgn(n)), delBtn(n) + openBtn(n)));
+  /* 4. FUTUR */
+  const fu = (S.epargne.futur || []).filter(f => f.fait !== "x" && (gap < 0 ? N(f.sortie) : N(f.entree)));
+  for (const f of fu){ const v = gap < 0 ? N(f.sortie) : N(f.entree); out.push(card((eq(v) ? "👉 " : "") + "Ligne FUTUR pas encore faite", `Si ce ${gap < 0 ? "retrait" : "versement"} est <b>déjà passé à la banque</b>, marque-le « fait » : l'écart bouge de ${eur(v)}.${eq(v) ? " <b>C'est exactement l'écart.</b>" : ""}`, line(f.lib || "FUTUR", f.date ? frDate(f.date) : "", (gap < 0 ? "− " : "+ ") + eur(v)), `<button class="btn sm" data-act="gapfut" data-id="${f.id}">Marquer « fait »</button>`)); }
+  /* 5. Deux lignes dont la somme fait l'écart */
+  const rec = mv.filter(m => m.date >= isoAdd(todayIso(), -120) && ((gap < 0) === !!m.vers)), pairs = [];
+  for (let i = 0; i < rec.length && pairs.length < 3; i++) for (let k = i+1; k < rec.length && pairs.length < 3; k++){ const x = rec[i].vers || rec[i].ret, c = rec[k].vers || rec[k].ret; if (Math.abs(x + c - ag) < 0.005) pairs.push([rec[i], rec[k]]); }
+  for (const [x, c] of pairs) out.push(card("Deux lignes dont la somme fait l'écart", `Si <b>ces deux</b> mouvements n'ont pas eu lieu à la banque, supprime-les.`, line(mvLib(x), frDate(x.date), sgn(x)) + line(mvLib(c), frDate(c.date), sgn(c)), delBtn(x) + delBtn(c)));
+  if (!out.length) out.push(`<div class="small muted" style="margin-top:10px">Aucune ligne ne correspond au montant. Pistes : les <b>intérêts</b> du Livret A (versés début janvier), un virement fait à la banque mais pas noté, ou une ligne notée mais pas faite. Compare les derniers mouvements avec ceux de ta banque.</div>`);
+  const fix = `<div class="card" style="margin:10px 0 0;padding:12px 14px"><b>Tu ne trouves pas ?</b><div class="small" style="margin:6px 0">L'appli peut ajouter une ligne « Ajustement » de ${gap < 0 ? "− " : "+ "}${eur(ag)} pour coller à ta banque (ex. intérêts, arrondis). Tes poches ne bougent pas.</div><button class="btn ghost sm" data-act="gapadj">Ajuster de ${eur(ag)}</button></div>`;
+  el.innerHTML = head + intro + out.join("") + fix; }
 function sheetAdjust(){
   const L = livretCalc();
   openSheet(`<div id="adjsheet"><h2>Réajuster le Livret A</h2>
@@ -2451,6 +2461,9 @@ document.addEventListener("click", ev => { if (FUN()){ const c = ev.target.close
     case "lvadj": sheetAdjust(); break;
     case "lvgap": sheetGap(); break;
     case "gapgo": gapRun(); break;
+    case "gapdel": { const id = b.dataset.id; if (b.dataset.k === "S"){ const M = S.epargne.manuel, i = M.findIndex(x => x.id === id); if (i >= 0) M.splice(i, 1); } else { const j = S.journal.find(x => x.id === id); if (j){ j.del = true; j.upd = Date.now(); } } persist(); render(); toast("Ligne supprimée (bouton ↶ pour revenir en arrière)"); gapRun(); break; }
+    case "gapfut": { const f = (S.epargne.futur || []).find(x => x.id === b.dataset.id); if (f){ f.fait = "x"; persist(); render(); toast("Marqué fait : " + (f.lib || "FUTUR")); gapRun(); } break; }
+    case "gapadj": { const bank = parseNum($("#gap-b").value); sheetAdjust(); if (bank !== null){ const r = $("#adj-real"); if (r){ r.value = String(bank).replace(".", ","); r.dispatchEvent(new Event("input", {bubbles:true})); } const l = $("#adj-lib"); if (l) l.value = "Écart avec la banque"; } break; }
     case "gappt": { const j = S.journal.find(x => x.id === b.dataset.id); if (j){ j.pointe = "x"; persist(); render(); toast("Pointé : " + (j.lib || j.cat)); gapRun(); } break; }
     case "adj-go": adjGo(); break;
     case "cl-open": sheetClose(); break;
@@ -3024,6 +3037,9 @@ document.addEventListener("change", ev => { if (ev.target.id === "sch-a" || ev.t
 applyTheme();
 /* ===== Historique des mises à jour ===== */
 const CHANGELOG = [
+ {v:"4.42", d:"Décembre 2026", t:"Trouver un écart : plus clair", i:[
+  "Chaque piste trouvée est expliquée (pourquoi elle peut causer l'écart) avec un bouton pour corriger : « Supprimer cette ligne », « Pointer », « Marquer fait » ou « Ajuster ». Une ligne créée automatiquement par un fixe lié à une poche est signalée comme telle.",
+ ]},
  {v:"4.41", d:"Décembre 2026", t:"Trouver un écart sur le Livret A", i:[
   "Nouveau bouton « 🔍 Trouver un écart » dans les mouvements du Livret A : tu tapes le solde de ta banque, l'appli montre l'écart et cherche ce qui l'explique (envois pas encore pointés, lignes FUTUR pas cochées, mouvements du même montant, doublons, deux mouvements dont la somme fait l'écart).",
   "Les envois vers une poche faits depuis Mois mais pas encore pointés apparaissent dans les mouvements du Livret A, grisés, avec « pas encore pointé, pas encore compté ».",
